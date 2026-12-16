@@ -4,28 +4,24 @@
  * Bulk-imports the most commonly scanned UK products from Open Food Facts
  * into your Supabase products table.
  *
- * BEFORE RUNNING:
- *   1. Go to https://supabase.com/dashboard/project/emyltvgrxkbyzvkygjjh/settings/api
- *   2. Copy the "service_role" key (under "Project API keys")
- *   3. Paste it below as SUPABASE_SERVICE_KEY
- *
- * Then run:   node seed-products.js
+ * Run (from the repo root, Node 22+):
+ *   node --env-file=api/.env seed-products.js
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import { createClient } from '@supabase/supabase-js';
 
 // ── Config ────────────────────────────────────────────────────────────────────
-const SUPABASE_URL          = 'https://emyltvgrxkbyzvkygjjh.supabase.co';
-const SUPABASE_SERVICE_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVteWx0dmdyeGtieXp2a3lnampoIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3ODM1OTQyOSwiZXhwIjoyMDkzOTM1NDI5fQ.xJub-ae9g60o3E1WlsGHYdDQjavwi6f8ZSK7vEoFQ1k'; // ← paste here
+const SUPABASE_URL          = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 
 const PAGES_TO_FETCH = 50;   // 50 × 200 = up to 10,000 products
 const PAGE_SIZE      = 200;
 const BATCH_SIZE     = 100;
 const DELAY_MS       = 500;  // be polite to OFF servers
 
-if (SUPABASE_SERVICE_KEY === 'YOUR_SERVICE_ROLE_KEY') {
-  console.error('❌  Please set SUPABASE_SERVICE_KEY in seed-products.js first.');
+if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+  console.error('❌  Set SUPABASE_URL and SUPABASE_SERVICE_KEY in api/.env first.');
   console.error('    Get it from: https://supabase.com/dashboard/project/emyltvgrxkbyzvkygjjh/settings/api');
   process.exit(1);
 }

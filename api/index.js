@@ -5,17 +5,36 @@ import { createClient } from '@supabase/supabase-js';
 const PORT = Number(process.env.PORT) || 3001;
 const fastify = Fastify({ logger: true });
 
+// Only the frontend(s) listed in FRONTEND_URL (comma-separated) may call the API.
+// Localhost is always allowed so `npm run dev` works.
+const allowedOrigins = (process.env.FRONTEND_URL || '')
+  .split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
+
 await fastify.register(cors, {
-  origin: true,
+  origin: (origin, cb) => {
+    if (!origin) return cb(null, true); // curl, health checks
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return cb(null, true);
+    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return cb(null, true);
+    cb(null, false);
+  },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
   credentials: true,
 });
 
+if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
+  console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_KEY — see api/.env.example');
+  process.exit(1);
+}
+
 const supabase = createClient(
   process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY
+  process.env.SUPABASE_SERVICE_KEY,
+  { auth: { autoRefreshToken: false, persistSession: false } }
 );
+
+// Strip characters that break PostgREST's or()/ilike filter syntax.
+const cleanSearch = (q) => String(q || '').replace(/[,()*%\\:"]/g, ' ').replace(/\s+/g, ' ').trim();
 
 const FREE_SCAN_LIMIT = 10;
 
@@ -68,14 +87,15 @@ fastify.get('/product/:barcode', async (req, reply) => {
 
 // ── Search ────────────────────────────────────────────────────────────────────
 fastify.get('/search', async (req) => {
-  const { q = '', supermarket = '', category = '' } = req.query;
+  const { supermarket = '', category = '' } = req.query;
+  const q = cleanSearch(req.query.q);
   let qb = supabase
     .from('products')
     .select('id,barcode,name,brand,category,supermarket,image_url,ai_summary,avg_taste,avg_value,avg_quality,review_count');
   if (q)           qb = qb.or(`name.ilike.%${q}%,brand.ilike.%${q}%`);
   if (supermarket) qb = qb.eq('supermarket', supermarket);
   if (category)    qb = qb.eq('category', category);
-  const { data } = await qb.limit(30);
+  const { data } = await qb.order('review_count', { ascending: false }).limit(30);
   return { results: data || [] };
 });
 
@@ -139,11 +159,14 @@ fastify.get('/scan-limit/:userId', async (req) => {
 fastify.post('/scan-log', async (req) => {
   const { userId, productId, barcode } = req.body || {};
   if (userId) {
-    await supabase.from('scan_logs').insert({
+    // Best-effort: Supabase returns { error } rather than throwing, and its
+    // query builder has no .catch(), which used to crash this route.
+    const { error } = await supabase.from('scan_logs').insert({
       user_id:    userId,
       product_id: productId || null,
       barcode:    barcode   || null,
-    }).catch(() => {}); // best-effort
+    });
+    if (error) fastify.log.warn(error, 'scan log insert failed');
   }
   return { ok: true };
 });
