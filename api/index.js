@@ -90,7 +90,7 @@ fastify.get('/product/:barcode', async (req, reply) => {
         barcode,
         name:      p.product_name || p.abbreviated_product_name || 'Unknown',
         brand:     (p.brands || '').split(',')[0].trim() || null,
-        category:  p.categories_tags?.[0]?.replace('en:', '') || 'Other',
+        category:  p.categories_tags?.[0]?.replace('en:', '') || null, // DB trigger maps this to a Tasted category
         image_url: p.image_front_url || p.image_url || null,
       };
       // Save to DB so next scan is instant

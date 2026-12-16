@@ -923,26 +923,16 @@ function SearchScreen({ onProduct, initialCategory = '' }) {
       return;
     }
     try {
-      if (HAS_API) {
-        const params = new URLSearchParams({ q: cleanSearch(query), supermarket: sup||'', category: cat||'' });
-        // (API uses the same search_products() function as below)
-        const res = await Promise.race([
-          fetch(`${API_URL}/search?${params}`),
-          new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')), 8000)),
-        ]);
-        const json = await res.json();
-        setResults(json.results || []);
-      } else {
-        const qb = supabase.rpc('search_products', {
+      // Search goes straight to Supabase (same search_products() function the API uses),
+      // so it keeps working even when the API is down.
+      const { data, error } = await Promise.race([
+        supabase.rpc('search_products', {
           q: cleanSearch(query), p_store: sup||'', p_category: cat||'', p_limit: 40,
-        });
-
-        const { data } = await Promise.race([
-          qb,
-          new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')), 8000)),
-        ]);
-        setResults(data || []);
-      }
+        }),
+        new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')), 8000)),
+      ]);
+      if (error) throw error;
+      setResults(data || []);
     } catch {
       setResults([]);
     } finally {
@@ -1138,12 +1128,15 @@ function ScanScreen({ onClose, onProduct }) {
       // Try API first, then direct Supabase
       let product = null;
       if (HAS_API) {
-        const res = await Promise.race([
-          fetch(`${API_URL}/product/${form.barcode.trim()}`),
-          new Promise((_,r) => setTimeout(() => r(new Error('timeout')), 8000)),
-        ]);
-        if (res.ok) product = await res.json();
-      } else if (!IS_DEMO) {
+        try {
+          const res = await Promise.race([
+            fetch(`${API_URL}/product/${form.barcode.trim()}`),
+            new Promise((_,r) => setTimeout(() => r(new Error('timeout')), 8000)),
+          ]);
+          if (res.ok) product = await res.json();
+        } catch { /* API down: fall back to Supabase below */ }
+      }
+      if (!product && !IS_DEMO) {
         const { data } = await supabase.from('products').select('*').eq('barcode', form.barcode.trim()).single();
         product = data;
       }
