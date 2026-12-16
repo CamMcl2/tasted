@@ -10,11 +10,18 @@ const fastify = Fastify({ logger: true });
 const allowedOrigins = (process.env.FRONTEND_URL || '')
   .split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
 
+// An entry may contain * as a wildcard, e.g. https://tasted-*.vercel.app for preview deploys.
+function originMatches(pattern, origin) {
+  if (!pattern.includes('*')) return pattern === origin;
+  const re = new RegExp('^' + pattern.split('*').map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9-]+') + '$', 'i');
+  return re.test(origin);
+}
+
 await fastify.register(cors, {
   origin: (origin, cb) => {
     if (!origin) return cb(null, true); // curl, health checks
     if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return cb(null, true);
-    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return cb(null, true);
+    if (allowedOrigins.length === 0 || allowedOrigins.some(a => originMatches(a, origin))) return cb(null, true);
     cb(null, false);
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
