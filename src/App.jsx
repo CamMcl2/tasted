@@ -92,6 +92,7 @@ import { createPortal } from 'react-dom';
 import { createClient } from '@supabase/supabase-js';
 import { SUPERMARKETS, CATEGORIES, attributesFor, ATTRIBUTES, TAGS } from './catalog.js';
 import { CategoryIcon, categoryTint } from './CategoryIcon.jsx';
+import { ReceiptScan } from './ReceiptScan.jsx';
 import { ScoreBadge, AttributeSlider, TasteProfile, ReviewAttributeChips, REVIEW_CSS } from './ReviewBits.jsx';
 
 // ══════════════════════════════════════════════════════════════
@@ -270,6 +271,9 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .mini-spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent);animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 24px;color:var(--muted)}
+.dropdown{position:absolute;left:16px;right:16px;top:100%;margin-top:-6px;background:var(--surface);border:1px solid var(--border);border-radius:12px;z-index:20;box-shadow:var(--shadow-lg);overflow:hidden;max-height:60vh;overflow-y:auto}
+.dropdown-row{display:flex;gap:10px;padding:10px 14px;width:100%;text-align:left;align-items:center;border-bottom:1px solid var(--border)}
+.receipt-cta{display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:12px 14px;border-radius:var(--radius);background:var(--accent);color:#fff;font-size:15px;line-height:1.3;width:calc(100% - 32px);box-shadow:var(--shadow-md)}
 .list-end{text-align:center;color:var(--muted);font-size:13px;padding:16px}
 .link-btn{color:var(--accent);font-weight:600;font-size:14px;padding:8px 0}
 .search-clear{position:absolute;right:6px;width:32px;height:32px;border-radius:50%;font-size:20px;line-height:1;color:var(--muted)}
@@ -785,7 +789,7 @@ function OnboardingScreen() {
 // ══════════════════════════════════════════════════════════════
 // HOME SCREEN
 // ══════════════════════════════════════════════════════════════
-function HomeScreen({ onProduct, onBrowse }) {
+function HomeScreen({ onProduct, onBrowse, onReceipt }) {
   const { user } = useContext(AuthCtx);
   const [popular, setPopular] = useState([]);
   const [trending, setTrending] = useState([]);
@@ -846,6 +850,19 @@ function HomeScreen({ onProduct, onBrowse }) {
       {refreshing && (
         <div style={{textAlign:'center',padding:'12px',color:'var(--muted)',fontSize:13}}>Refreshing…</div>
       )}
+
+      <button className="receipt-cta" onClick={onReceipt}>
+        <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="31" fill="#fff"/>
+          <path d="M20 12h24v40l-4-3-4 3-4-3-4 3-4-3-4 3z" fill="#fff" stroke="#3a3226" strokeWidth="2.6" strokeLinejoin="round"/>
+          <path d="M25 22h14M25 29h14M25 36h9" stroke="#3a3226" strokeWidth="2.6" strokeLinecap="round"/>
+        </svg>
+        <span style={{flex:1,textAlign:'left'}}>
+          <b>Just been shopping?</b><br/>
+          <span style={{fontSize:13,opacity:.9}}>Scan your receipt and rate what you bought</span>
+        </span>
+        <span style={{fontSize:20}}>›</span>
+      </button>
 
       {/* Trending on Tasted: only once a few products have reviews */}
       {trending.length >= 3 && <>
@@ -1070,7 +1087,7 @@ function SearchScreen({ onProduct, initialCategory = '' }) {
 // ══════════════════════════════════════════════════════════════
 // SCAN SCREEN
 // ══════════════════════════════════════════════════════════════
-function ScanScreen({ onClose, onProduct }) {
+function ScanScreen({ onClose, onProduct, onReceipt }) {
   const [status, setStatus]       = useState('Initialising camera…');
   const [error, setError]         = useState('');
   const [found, setFound]         = useState(null);
@@ -1403,9 +1420,12 @@ function ScanScreen({ onClose, onProduct }) {
       )}
 
       {!lookingUp && (
-        <button className="btn btn-secondary btn-sm" onClick={()=>setManual(true)}>
-          Add product manually
-        </button>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'center'}}>
+          <button className="btn btn-secondary btn-sm" onClick={()=>setManual(true)}>
+            Add product manually
+          </button>
+          {onReceipt && <button className="btn btn-secondary btn-sm" onClick={onReceipt}>Scan a receipt instead</button>}
+        </div>
       )}
     </div>
   );
@@ -1424,8 +1444,8 @@ function ReviewForm({ product, onClose, onSubmitted }) {
   const [attrKeys, setAttrKeys] = useState(() => attributesFor(product.category));
   const [attrs,   setAttrs]   = useState({});
   const [showMoreAttrs, setShowMoreAttrs] = useState(false);
-  const [store,   setStore]   = useState(product.stores?.[0] || product.supermarket || '');
-  const [price,   setPrice]   = useState('');
+  const [store,   setStore]   = useState(product._receipt?.store || product.stores?.[0] || product.supermarket || '');
+  const [price,   setPrice]   = useState(product._receipt?.price ? product._receipt.price.toFixed(2) : '');
   const [tags,    setTags]    = useState([]);
   const [text,    setText]    = useState('');
   const [anon,    setAnon]    = useState(false);
@@ -1854,57 +1874,95 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
 // ══════════════════════════════════════════════════════════════
 // COMPARE SCREEN
 // ══════════════════════════════════════════════════════════════
+// Words that say who makes it or how big it is, not what it is. Stripped so "Tesco Braeburn
+// Apples 6 pack" and "Sainsbury's Braeburn Apples" both become "braeburn apples".
+const STORE_WORDS = /\b(tesco|finest|sainsbury'?s?|taste the difference|asda|extra special|morrisons|the best|waitrose|no\.? ?1|m ?& ?s|marks (and|&) spencer|aldi|specially selected|everyday essentials|lidl|deluxe|co-?op|irresistible|iceland|ocado|our|the|by)\b/gi;
+function coreProductName(p) {
+  let s = ` ${p?.name || ''} `.toLowerCase();
+  for (const w of (p?.brand || '').toLowerCase().split(/[\s,]+/).filter(w => w.length > 2)) {
+    s = s.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), ' ');
+  }
+  s = s.replace(STORE_WORDS, ' ')
+       .replace(/\b\d+(\.\d+)?\s*(g|kg|ml|l|cl|x|pk|pack|s)?\b/g, ' ')
+       .replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.split(' ').filter(Boolean).slice(-3).join(' ');
+}
+
+function useProductSearch(query, limit = 8) {
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  useEffect(()=>{
+    const q = cleanSearch(query);
+    if (q.length < 2) { setResults([]); setSearching(false); return; }
+    let live = true;
+    setSearching(true);
+    const t = setTimeout(()=>{
+      fetchSearchPage(q, '', '', 0)
+        .then(rows => { if (live) setResults(rows.slice(0, limit)); }, () => { if (live) setResults([]); })
+        .finally(() => { if (live) setSearching(false); });
+    }, 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [query, limit]);
+  return { results, searching };
+}
+
 function CompareScreen({ focusProduct }) {
   const [tab,   setTab]   = useState('supermarkets'); // supermarkets | similar
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(focusProduct||null);
+  const [alternatives, setAlternatives] = useState([]);
+  const [similar, setSimilar] = useState([]);
+  const [loadingCmp, setLoadingCmp] = useState(false);
+  const { results: searchResults, searching } = useProductSearch(query, 6);
+  const { navigate } = useContext(NavCtx);
 
   useEffect(()=>{ if(focusProduct) setSelected(focusProduct); },[focusProduct]);
 
-  const byStore = useMemo(()=>{
-    if(!selected) return [];
-    const variants = MOCK_PRODUCTS.filter(p=>
-      p.name.toLowerCase().includes(selected.name.split(' ')[0].toLowerCase()) ||
-      p.category === selected.category
-    );
-    return variants.sort((a,b)=>avg(b.avg_taste,b.avg_value,b.avg_quality)-avg(a.avg_taste,a.avg_value,a.avg_quality));
-  },[selected]);
+  useEffect(()=>{
+    if (!selected) { setAlternatives([]); setSimilar([]); return; }
+    let live = true;
+    setLoadingCmp(true);
+    const core = coreProductName(selected);
+    const byScore = (a,b) => (Number(b.score)||0) - (Number(a.score)||0) || (b.review_count||0) - (a.review_count||0);
+    Promise.allSettled([
+      core ? fetchSearchPage(core, '', selected.category || '', 0) : Promise.resolve([]),
+      fetchSearchPage('', '', selected.category || '', 0),
+    ]).then(([alt, sim]) => {
+      if (!live) return;
+      const a = alt.status==='fulfilled' ? alt.value.filter(p=>p.id!==selected.id) : [];
+      setAlternatives([selected, ...a].slice(0, 20).sort(byScore));
+      const s = sim.status==='fulfilled' ? sim.value.filter(p=>p.id!==selected.id && !a.some(x=>x.id===p.id)) : [];
+      setSimilar(s.slice(0, 20).sort(byScore));
+      setLoadingCmp(false);
+    });
+    return () => { live = false; };
+  }, [selected]);
 
-  const similar = useMemo(()=>{
-    if(!selected) return [];
-    return MOCK_PRODUCTS.filter(p=>p.id!==selected.id&&p.category===selected.category)
-      .sort((a,b)=>avg(b.avg_taste,b.avg_value,b.avg_quality)-avg(a.avg_taste,a.avg_value,a.avg_quality));
-  },[selected]);
-
-  const list = tab==='supermarkets' ? byStore : similar;
-  const bestValue  = list.reduce((b,p)=>(!b||p.avg_value>b.avg_value)?p:b, null);
-  const bestRated  = list.reduce((b,p)=>{
-    const s=avg(p.avg_taste,p.avg_value,p.avg_quality);
-    const bs=b?avg(b.avg_taste,b.avg_value,b.avg_quality):0;
-    return s>bs?p:b;
-  }, null);
-
-  const searchResults = query
-    ? MOCK_PRODUCTS.filter(p=>`${p.name} ${p.brand}`.toLowerCase().includes(query.toLowerCase()))
-    : [];
+  const list = tab==='supermarkets' ? alternatives : similar;
+  const rated = list.filter(p=>p.review_count>0);
+  const bestValue = rated.reduce((b,p)=>(!b||Number(p.avg_value)>Number(b.avg_value))?p:b, null);
+  const bestRated = rated.reduce((b,p)=>(!b||Number(p.score)>Number(b.score))?p:b, null);
 
   return (
     <div className="screen">
-      <div className="screen-head">
+      <div className="screen-head" style={{position:'sticky'}}>
         <h2 style={{fontSize:22,fontWeight:800,marginBottom:12}}>Compare</h2>
         <div className="search-wrap">
           <SearchIco/>
-          <input placeholder="Search for a product to compare…" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <input type="search" autoComplete="off" placeholder="Search for a product to compare…" value={query} onChange={e=>setQuery(e.target.value)}/>
+          {query && <button className="search-clear" aria-label="Clear search" onClick={()=>setQuery('')}>×</button>}
         </div>
-        {query&&searchResults.length>0&&(
-          <div style={{position:'absolute',left:16,right:16,top:74,background:'var(--surface)',
-            border:'1px solid var(--border)',borderRadius:10,zIndex:20,boxShadow:'var(--shadow-lg)',overflow:'hidden'}}>
-            {searchResults.slice(0,5).map(p=>(
-              <button key={p.id} onClick={()=>{setSelected(p);setQuery('');}}
-                style={{display:'flex',gap:10,padding:'10px 14px',borderBottom:'1px solid var(--border)',
-                  width:'100%',textAlign:'left',background:'none',border:'none',cursor:'pointer',alignItems:'center'}}>
-                <CategoryIcon category={p.category} size={31}/>
-                <div><div style={{fontWeight:600,fontSize:14}}>{p.name}</div><div style={{fontSize:12,color:'var(--muted)'}}>{p.brand}</div></div>
+        {query.trim().length>=2 && (
+          <div className="dropdown">
+            {searchResults.length===0 ? (
+              <div style={{padding:'12px 14px',fontSize:14,color:'var(--muted)'}}>{searching ? 'Searching…' : 'No matches'}</div>
+            ) : searchResults.map(p=>(
+              <button key={p.id} className="dropdown-row" onClick={()=>{ setSelected(p); setQuery(''); setTab('supermarkets'); }}>
+                <div style={{width:40,height:40,borderRadius:8,overflow:'hidden',flexShrink:0}}><ProductImage product={p} emojiSize={18}/></div>
+                <div style={{minWidth:0}}>
+                  <div style={{fontWeight:600,fontSize:14,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.name}</div>
+                  <div style={{fontSize:12,color:'var(--muted)'}}>{p.brand}{p.category?` · ${p.category}`:''}</div>
+                </div>
               </button>
             ))}
           </div>
@@ -1915,56 +1973,57 @@ function CompareScreen({ focusProduct }) {
         <div style={{textAlign:'center',padding:'64px 24px',color:'var(--muted)'}}>
           <div style={{color:'var(--accent)',marginBottom:16,display:'flex',justifyContent:'center',transform:'scale(2.4)',height:56,alignItems:'center'}}><CompareIco/></div>
           <div style={{fontWeight:700,fontSize:18,marginBottom:8}}>Compare products</div>
-          <div style={{fontSize:14}}>Search for a product above, or tap Compare on any product page.</div>
+          <div style={{fontSize:14}}>Search for a product above, or tap Compare on any product page. We'll line it up against the same thing from other brands and supermarkets.</div>
         </div>
       ) : (
         <div style={{padding:'16px'}}>
-          <div style={{background:'var(--surface)',borderRadius:12,padding:14,marginBottom:16,display:'flex',gap:10,alignItems:'center'}}>
-            <CategoryIcon category={selected.category} size={42}/>
-            <div>
+          <div className="card" style={{padding:12,marginBottom:16,display:'flex',gap:12,alignItems:'center'}}>
+            <div style={{width:52,height:52,borderRadius:10,overflow:'hidden',flexShrink:0}}><ProductImage product={selected} emojiSize={24}/></div>
+            <div style={{minWidth:0}}>
               <div style={{fontWeight:700}}>{selected.name}</div>
-              <div style={{fontSize:13,color:'var(--muted)'}}>{selected.brand} · {selected.supermarket||'Any store'}</div>
+              <div style={{fontSize:13,color:'var(--muted)'}}>{selected.brand}{selected.category?` · ${selected.category}`:''}</div>
             </div>
-            <button onClick={()=>setSelected(null)} style={{marginLeft:'auto',color:'var(--muted)'}}><XIco/></button>
+            <button onClick={()=>setSelected(null)} aria-label="Clear" style={{marginLeft:'auto',color:'var(--muted)'}}><XIco/></button>
           </div>
 
           <div style={{display:'flex',gap:8,marginBottom:16}}>
-            {[['supermarkets','By supermarket'],['similar','Similar products']].map(([v,l])=>(
+            {[['supermarkets','Same thing, other shops'],['similar',`More in ${selected.category||'this aisle'}`]].map(([v,l])=>(
               <button key={v} className={`btn btn-sm ${tab===v?'btn-primary':'btn-secondary'}`} onClick={()=>setTab(v)}>{l}</button>
             ))}
           </div>
 
-          {list.length===0 ? (
-            <div style={{textAlign:'center',padding:'32px',color:'var(--muted)',fontSize:14}}>
-              No comparison data available yet for this product.
+          {loadingCmp ? [1,2,3].map(i=><SkeletonProductCard key={i}/>) : list.length===0 ? (
+            <div className="empty" style={{padding:32}}>
+              <div style={{fontSize:14}}>Nothing to compare this with yet.</div>
             </div>
           ) : list.map(p=>{
-            const o = avg(p.avg_taste,p.avg_value,p.avg_quality);
-            const isBV = bestValue?.id===p.id;
-            const iBR  = bestRated?.id===p.id;
+            const reviewed = p.review_count>0;
             return (
-              <div key={p.id} className="card" style={{padding:14,marginBottom:10}}>
-                <div style={{display:'flex',alignItems:'center',gap:10}}>
-                  <CategoryIcon category={p.category} size={36}/>
-                  <div style={{flex:1}}>
+              <div key={p.id} className="card" style={{padding:12,marginBottom:10,cursor:'pointer',outline:p.id===selected.id?'2px solid var(--accent)':'none'}}
+                onClick={()=>navigate('product',{product:p})}>
+                <div style={{display:'flex',alignItems:'center',gap:12}}>
+                  <div style={{width:48,height:48,borderRadius:8,overflow:'hidden',flexShrink:0}}><ProductImage product={p} emojiSize={22}/></div>
+                  <div style={{flex:1,minWidth:0}}>
                     <div style={{fontWeight:700,fontSize:14}}>{p.name}</div>
-                    <div style={{fontSize:12,color:'var(--muted)'}}>{p.brand} · {p.supermarket}</div>
+                    <div style={{fontSize:12,color:'var(--muted)'}}>{p.brand}{(p.stores||[]).length?` · ${p.stores.join(', ')}`:''}</div>
                     <div style={{display:'flex',gap:6,marginTop:6,flexWrap:'wrap'}}>
-                      {isBV&&<span className="badge badge-success">Best Value</span>}
-                      {iBR&&<span className="badge badge-amber">Best Rated</span>}
+                      {p.id===selected.id&&<span className="badge badge-accent">Your pick</span>}
+                      {reviewed&&bestRated?.id===p.id&&<span className="badge badge-amber">Best rated</span>}
+                      {reviewed&&bestValue?.id===p.id&&<span className="badge badge-success">Best value</span>}
+                      {p.avg_price&&<span className="badge" style={{background:'var(--surface2)',color:'var(--muted)'}}>~£{Number(p.avg_price).toFixed(2)}</span>}
                     </div>
                   </div>
-                  <div style={{textAlign:'right'}}>
-                    {p.price&&<div style={{fontWeight:700,fontSize:16}}>£{p.price.toFixed(2)}</div>}
-                    <StarDisplay value={o} size={13}/>
-                    <div style={{fontSize:12,color:'var(--muted)',marginTop:2}}>{o.toFixed(1)} / 5</div>
+                  <div style={{textAlign:'center',flexShrink:0}}>
+                    {reviewed ? <ScoreBadge value={Number(p.score)||0}/> : <div style={{fontSize:11,color:'var(--muted)',maxWidth:64}}>No reviews yet</div>}
                   </div>
                 </div>
-                <div style={{marginTop:10}}>
-                  <RatingBar label="Taste"   value={p.avg_taste||0}/>
-                  <RatingBar label="Value"   value={p.avg_value||0}/>
-                  <RatingBar label="Quality" value={p.avg_quality||0}/>
-                </div>
+                {reviewed && (
+                  <div style={{marginTop:10}}>
+                    <RatingBar label="Taste"   value={Number(p.avg_taste)||0}/>
+                    <RatingBar label="Value"   value={Number(p.avg_value)||0}/>
+                    <RatingBar label="Quality" value={Number(p.avg_quality)||0}/>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -2003,12 +2062,8 @@ function ShoppingListScreen() {
             .filter(p=>`${p.name} ${p.brand}`.toLowerCase().includes(q.toLowerCase()))
             .slice(0,8));
         } else {
-          const { data } = await supabase
-            .from('products')
-            .select('id,name,brand,category,supermarket,barcode')
-            .ilike('name', `%${q}%`)
-            .limit(8);
-          setSuggestions(data ?? []);
+          const rows = await fetchSearchPage(cleanSearch(q), '', '', 0);
+          setSuggestions(rows.slice(0, 8));
         }
       } catch { setSuggestions([]); }
       finally { setSearching(false); }
@@ -2342,6 +2397,7 @@ export default function App() {
   // ── Navigation state ──────────────────────────────────────
   const [tab,        setTab]        = useState('home');
   const [scanOpen,   setScanOpen]   = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [product,    setProduct]    = useState(null);   // ProductPage modal
   const [profile,    setProfile]    = useState(null);   // ProfileScreen modal (userId)
   const [compareP,   setCompareP]   = useState(null);
@@ -2483,7 +2539,7 @@ export default function App() {
           <div style={{position:'relative',height:'100dvh',minHeight:'-webkit-fill-available',overflow:'hidden',maxWidth:640,margin:'0 auto'}}>
 
             {/* Tab screens */}
-            {tab==='home'    && <HomeScreen key="home"       onProduct={setProduct} onBrowse={c=>{ setBrowseCat(c); setTab('search'); }}/>}
+            {tab==='home'    && <HomeScreen key="home"       onProduct={setProduct} onBrowse={c=>{ setBrowseCat(c); setTab('search'); }} onReceipt={()=>setReceiptOpen(true)}/>}
             {tab==='search'  && <SearchScreen key={`search-${browseCat}`} initialCategory={browseCat} onProduct={setProduct}/>}
             {tab==='compare' && <CompareScreen key="compare" focusProduct={compareP}/>}
             {tab==='list'    && <ShoppingListScreen key="list"/>}
@@ -2496,6 +2552,17 @@ export default function App() {
               <ScanScreen
                 onClose={()=>setScanOpen(false)}
                 onProduct={p=>{ setProduct(p); setScanOpen(false); }}
+                onReceipt={()=>{ setScanOpen(false); setReceiptOpen(true); }}
+              />
+            )}
+
+            {/* Receipt scanner */}
+            {receiptOpen && (
+              <ReceiptScan
+                onClose={()=>setReceiptOpen(false)}
+                onProduct={p=>setProduct(p)}
+                searchProducts={(q, store)=>fetchSearchPage(cleanSearch(q), store, '', 0)}
+                ProductImage={ProductImage}
               />
             )}
 
