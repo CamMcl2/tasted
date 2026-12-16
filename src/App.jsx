@@ -371,6 +371,48 @@ function cleanSearch(q) {
   return (q || '').replace(/[,()*%_\\:"]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// ── Open Food Facts credit ──────────────────────────────────────
+// Product facts come from Open Food Facts under the Open Database Licence (ODbL);
+// their photos are CC BY-SA. Both need a visible credit with links.
+const OFF_SITE   = 'https://world.openfoodfacts.org';
+const ODBL_URL   = 'https://opendatacommons.org/licenses/odbl/1-0/';
+const CCBYSA_URL = 'https://creativecommons.org/licenses/by-sa/3.0/deed.en';
+const isOffImage = url => !!url && url.includes('openfoodfacts.org');
+const extLink = { target:'_blank', rel:'noopener noreferrer' };
+function OffCredit({ product }) {
+  const link = { color:'var(--muted)', textDecoration:'underline' };
+  const code = product?.barcode;
+  return (
+    <div style={{fontSize:12,color:'var(--muted)',lineHeight:1.5,marginTop:20}}>
+      {code && !product?.is_fresh ? (
+        <>Product details from <a style={link} href={`${OFF_SITE}/product/${encodeURIComponent(code)}`} {...extLink}>Open Food Facts</a>
+        {' '}(<a style={link} href={ODBL_URL} {...extLink}>ODbL</a>). Spotted a mistake? You can fix it there.</>
+      ) : (
+        <>Catalogue data from <a style={link} href={OFF_SITE} {...extLink}>Open Food Facts</a> (<a style={link} href={ODBL_URL} {...extLink}>ODbL</a>).</>
+      )}
+      {isOffImage(product?.image_url) && (
+        <> Photo by Open Food Facts contributors, <a style={link} href={CCBYSA_URL} {...extLink}>CC BY-SA</a>.</>
+      )}
+    </div>
+  );
+}
+function AboutData() {
+  const link = { color:'var(--accent)' };
+  return (
+    <div style={{fontSize:13,color:'var(--muted)',lineHeight:1.55}}>
+      <div style={{fontWeight:600,fontSize:14,color:'var(--text)',marginBottom:6}}>About Tasted's product data</div>
+      <p style={{marginBottom:8}}>
+        Tasted's product catalogue contains data from <a style={link} href={OFF_SITE} {...extLink}>Open Food Facts</a>,
+        {' '}available under the <a style={link} href={ODBL_URL} {...extLink}>Open Database License (ODbL)</a>.
+        Individual product facts are under the Database Contents License, and product photos are by Open Food Facts
+        contributors under <a style={link} href={CCBYSA_URL} {...extLink}>CC BY-SA</a>.
+      </p>
+      <p>We tidy names, sort products into aisles and tag supermarket own-label items. Reviews and ratings are written by
+        Tasted users and are not part of the Open Food Facts data.</p>
+    </div>
+  );
+}
+
 // Open Food Facts serves several sizes; ask for the 400px one instead of full-size.
 function productImageUrl(url) {
   if (!url) return null;
@@ -918,6 +960,10 @@ function HomeScreen({ onProduct, onBrowse, onReceipt }) {
       ) : (
         popular.map(p => <ProductCard key={p.id} product={p} onClick={onProduct}/>)
       )}
+      <p style={{fontSize:11,color:'var(--muted)',textAlign:'center',padding:'20px 12px 4px',lineHeight:1.5}}>
+        Product data from <a style={{color:'inherit'}} href={OFF_SITE} {...extLink}>Open Food Facts</a>,
+        {' '}available under the <a style={{color:'inherit'}} href={ODBL_URL} {...extLink}>Open Database License</a>.
+      </p>
     </div>
   );
 }
@@ -1135,7 +1181,7 @@ function ScanScreen({ onClose, onProduct, onReceipt }) {
         if (!IS_DEMO) {
           try {
             const { data } = await Promise.race([
-              supabase.from('products').select('*').eq('barcode', code).single(),
+              supabase.rpc('product_by_barcode', { p_code: code }).maybeSingle(),
               new Promise((_,r)=>setTimeout(()=>r(new Error('t')),2000)),
             ]);
             if (data) { setLookingUp(false); setFound({ ...data, avg_taste:data.avg_taste??0, avg_value:data.avg_value??0, avg_quality:data.avg_quality??0, review_count:data.review_count??0 }); return; }
@@ -1853,6 +1899,7 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
             </div>
           ) : reviews.map(r=><ReviewCard key={r.id} review={r}/>)}
 
+          <OffCredit product={product}/>
           <div style={{height:32}}/>
         </div>
 
@@ -2304,6 +2351,9 @@ function ProfileScreen({ userId, onClose, onProduct }) {
                   </div>
                 )}
 
+                <div className="divider" style={{margin:'12px 0'}}/>
+                <AboutData/>
+                <div style={{height:14}}/>
                 <button className="btn btn-danger btn-full btn-sm" onClick={()=>{ signOut(); onClose(); }}>
                   Sign out
                 </button>
