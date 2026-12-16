@@ -91,17 +91,17 @@ import React, {
 import { createClient } from '@supabase/supabase-js';
 
 // ══════════════════════════════════════════════════════════════
-// CONFIGURATION — replace with your real keys
+// CONFIGURATION — set in .env (see .env.example)
 // ══════════════════════════════════════════════════════════════
-const SUPABASE_URL      = 'https://emyltvgrxkbyzvkygjjh.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVteWx0dmdyeGtieXp2a3lnampoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgzNTk0MjksImV4cCI6MjA5MzkzNTQyOX0.3Yiqlkne1uxWAXPuhy1_tBTO0sWm2oSm4OYbCvZzXgo';
+const SUPABASE_URL      = import.meta.env.VITE_SUPABASE_URL      || 'YOUR_SUPABASE_URL';
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 const ANTHROPIC_API_KEY = 'YOUR_ANTHROPIC_API_KEY';
 const STRIPE_KEY        = 'YOUR_STRIPE_KEY'; // eslint-disable-line no-unused-vars
 const OFF_BASE          = 'https://world.openfoodfacts.org/api/v2/product';
 
 // When the Fastify API is deployed, set VITE_API_URL in Netlify env vars.
 // Falls back to direct Supabase calls if not set.
-const API_URL  = import.meta.env.VITE_API_URL || '';
+const API_URL  = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const HAS_API  = API_URL.length > 0;
 
 const IS_DEMO  = SUPABASE_URL === 'YOUR_SUPABASE_URL';
@@ -347,6 +347,38 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 // ══════════════════════════════════════════════════════════════
 // UTILS
 // ══════════════════════════════════════════════════════════════
+// Strip characters that break PostgREST's or()/ilike filter syntax.
+function cleanSearch(q) {
+  return (q || '').replace(/[,()*%\\:"]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// Open Food Facts serves several sizes; ask for the 400px one instead of full-size.
+function productImageUrl(url) {
+  if (!url) return null;
+  if (url.includes('images.openfoodfacts.org')) return url.replace(/\.(full|\d+)\.jpg$/, '.400.jpg');
+  return url;
+}
+
+function ProductImage({ product, size, emojiSize = 32, className, style = {} }) {
+  const [failed, setFailed] = useState(false);
+  const src = productImageUrl(product?.image_url);
+  useEffect(() => { setFailed(false); }, [src]);
+  if (!src || failed) {
+    return (
+      <div className={className ? `${className}-placeholder` : undefined}
+        style={{display:'flex',alignItems:'center',justifyContent:'center',fontSize:emojiSize,
+          width:'100%',height:'100%',background:'var(--surface2)',...style}}>
+        {categoryEmoji(product?.category)}
+      </div>
+    );
+  }
+  return (
+    <img src={src} alt={product?.name || ''} loading="lazy" decoding="async"
+      className={className} onError={() => setFailed(true)}
+      style={{width:'100%',height:'100%',objectFit:'contain',background:'#fff',...style}}/>
+  );
+}
+
 function fmt(dateStr) {
   const d = new Date(dateStr);
   const diff = (Date.now() - d) / 1000;
@@ -524,15 +556,13 @@ function ProductCard({ product, reviewer, onClick }) {
       <div style={{display:'flex',gap:12,padding:14}}>
         <div style={{width:72,height:72,borderRadius:10,background:'var(--surface2)',flexShrink:0,
           display:'flex',alignItems:'center',justifyContent:'center',fontSize:32,overflow:'hidden'}}>
-          {product.image_url
-            ? <img src={product.image_url} alt={product.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>
-            : categoryEmoji(product.category)}
+          <ProductImage product={product}/>
         </div>
         <div style={{flex:1,minWidth:0}}>
           <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:8}}>
             <div>
               <div style={{fontWeight:700,fontSize:15,lineHeight:1.3}}>{product.name}</div>
-              <div style={{fontSize:13,color:'var(--muted)',marginTop:2}}>{product.brand} · <span className="badge badge-accent" style={{fontSize:11,padding:'1px 7px'}}>{product.supermarket}</span></div>
+              <div style={{fontSize:13,color:'var(--muted)',marginTop:2}}>{product.brand}{product.supermarket && <> · <span className="badge badge-accent" style={{fontSize:11,padding:'1px 7px'}}>{product.supermarket}</span></>}</div>
             </div>
             <div style={{textAlign:'right',flexShrink:0}}>
               <StarDisplay value={overall} size={14}/>
@@ -702,7 +732,7 @@ function OnboardingScreen() {
         return;
       }
       const { error } = await supabase.from('users').insert({
-        id: user.id, display_name: name.trim(), is_premium: false,
+        id: user.id, display_name: name.trim(),
       });
       if (error) throw error;
       setUser({ ...user, display_name: name.trim(), isNew: false });
@@ -857,7 +887,7 @@ function SearchScreen({ onProduct }) {
     }
     try {
       if (HAS_API) {
-        const params = new URLSearchParams({ q: query||'', supermarket: sup||'', category: cat||'' });
+        const params = new URLSearchParams({ q: cleanSearch(query), supermarket: sup||'', category: cat||'' });
         const res = await Promise.race([
           fetch(`${API_URL}/search?${params}`),
           new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')), 8000)),
@@ -868,7 +898,8 @@ function SearchScreen({ onProduct }) {
         let qb = supabase
           .from('products')
           .select('id,barcode,name,brand,category,supermarket,image_url,ai_summary');
-        if (query) qb = qb.or(`name.ilike.%${query}%,brand.ilike.%${query}%`);
+        const term = cleanSearch(query);
+        if (term) qb = qb.or(`name.ilike.%${term}%,brand.ilike.%${term}%`);
         if (sup)   qb = qb.eq('supermarket', sup);
         if (cat)   qb = qb.eq('category', cat);
         qb = qb.order('review_count', { ascending: false }).limit(30);
@@ -1000,7 +1031,7 @@ function ScanScreen({ onClose, onProduct }) {
           const data = await res.json();
           if (data.status === 1 && data.product) {
             const p = { id:code, barcode:code, name:data.product.product_name||data.product.abbreviated_product_name||'Unknown', brand:data.product.brands||'', category:data.product.categories_tags?.[0]?.replace('en:','')||'Other', supermarket:'', image_url:data.product.image_front_url||null, avg_taste:0, avg_value:0, avg_quality:0, review_count:0, ai_summary:null };
-            if (!IS_DEMO) supabase.from('products').insert({ barcode:p.barcode, name:p.name, brand:p.brand, category:p.category, image_url:p.image_url }).catch(()=>{});
+            if (!IS_DEMO) supabase.from('products').insert({ barcode:p.barcode, name:p.name, brand:p.brand, category:p.category, image_url:p.image_url }).then(()=>{}, ()=>{});
             setLookingUp(false); setFound(p); return;
           }
         } catch { clearTimeout(offTimer); }
@@ -1108,7 +1139,8 @@ function ScanScreen({ onClose, onProduct }) {
           }).select().single(),
           new Promise((_,r) => setTimeout(() => r(new Error('timeout')), 8000)),
         ]);
-        if (data) newP.id = data.id;
+        if (!data) throw new Error('insert failed');
+        newP.id = data.id;
       }
       showToast('Product added!');
       onProduct(newP);
@@ -1295,7 +1327,7 @@ function ReviewForm({ product, onClose, onSubmitted }) {
           <div style={{fontSize:28}}>{categoryEmoji(product.category)}</div>
           <div>
             <div style={{fontWeight:700}}>{product.name}</div>
-            <div style={{fontSize:13,color:'var(--muted)'}}>{product.brand} · {product.supermarket}</div>
+            <div style={{fontSize:13,color:'var(--muted)'}}>{[product.brand, product.supermarket].filter(Boolean).join(' · ')}</div>
           </div>
         </div>
 
@@ -1426,17 +1458,23 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
     }
   }
 
+  const [followingIds, setFollowingIds] = useState(IS_DEMO ? ['u2','u3','u4'] : []);
+  useEffect(()=>{
+    if (IS_DEMO || !user?.id) return;
+    supabase.from('follows').select('following_id').eq('follower_id', user.id)
+      .then(({ data }) => setFollowingIds((data||[]).map(f=>f.following_id)), ()=>{});
+  },[user?.id]);
   const friendReviews = useMemo(()=>
-    reviews.filter(r=>['u2','u3','u4'].includes(r.user_id)), [reviews]);
+    reviews.filter(r=>r.user_id && followingIds.includes(r.user_id)), [reviews, followingIds]);
 
   return (
     <div className="modal-backdrop" onClick={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal-sheet" style={{maxHeight:'96vh',paddingLeft:0,paddingRight:0,paddingTop:0}}>
         {/* Hero */}
         <div style={{position:'relative'}}>
-          {product.image_url
-            ? <img src={product.image_url} alt={product.name} className="product-hero"/>
-            : <div className="product-hero-placeholder" style={{fontSize:80}}>{categoryEmoji(product.category)}</div>}
+          <div style={{height:220}}>
+            <ProductImage product={product} emojiSize={80} className="product-hero"/>
+          </div>
           <button onClick={onClose} style={{position:'absolute',top:16,left:16,background:'rgba(0,0,0,.45)',
             border:'none',borderRadius:9999,padding:8,color:'#fff',display:'flex'}}>
             <BackIco/>
@@ -2113,11 +2151,11 @@ export default function App() {
       const item = { id:`sl-${Date.now()}`, product_id:product.id, is_favourite:false,
         is_checked:false, created_at:new Date().toISOString(), product };
       setListItems(prev=>[item,...prev]);
-      if(!IS_DEMO && user) supabase.from('shopping_list').insert({user_id:user.id, product_id:product.id}).catch(()=>{});
+      if(!IS_DEMO && user) supabase.from('shopping_list').insert({user_id:user.id, product_id:product.id}).then(()=>{}, ()=>{});
     },
     removeFromList: (productId) => {
       setListItems(prev=>prev.filter(i=>i.product_id!==productId));
-      if(!IS_DEMO && user) supabase.from('shopping_list').delete().eq('user_id',user.id).eq('product_id',productId).catch(()=>{});
+      if(!IS_DEMO && user) supabase.from('shopping_list').delete().eq('user_id',user.id).eq('product_id',productId).then(()=>{}, ()=>{});
     },
     toggleCheck: (id) => setListItems(prev=>prev.map(i=>i.id===id?{...i,is_checked:!i.is_checked}:i)),
     toggleFavourite: (id) => setListItems(prev=>prev.map(i=>i.id===id?{...i,is_favourite:!i.is_favourite}:i)),
