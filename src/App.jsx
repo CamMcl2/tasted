@@ -88,7 +88,10 @@ import React, {
   useState, useEffect, useCallback, useRef,
   useContext, createContext, useMemo,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { createClient } from '@supabase/supabase-js';
+import { SUPERMARKETS, CATEGORIES, categoryEmoji, attributesFor, ATTRIBUTES, TAGS } from './catalog.js';
+import { ScoreBadge, AttributeSlider, TasteProfile, ReviewAttributeChips, REVIEW_CSS } from './ReviewBits.jsx';
 
 // ══════════════════════════════════════════════════════════════
 // CONFIGURATION — set in .env (see .env.example)
@@ -141,8 +144,6 @@ const MOCK_USERS = [
   { id:'u4', display_name:'Priya K.',   initials:'PK', is_premium:false, review_count:31, followers:44,  following:29 },
 ];
 
-const SUPERMARKETS = ["Tesco","Sainsbury's","Asda","Waitrose","Aldi","Lidl","M&S","Co-op","Morrisons","Ocado"];
-const CATEGORIES   = ["Dairy","Meat","Fish","Bakery","Fruit & Veg","Snacks","Biscuits","Spreads","Drinks","Frozen","Ready Meals","Eggs","Cheese","Vegetarian","Condiments"];
 
 // Pre-populated UK product catalogue for shopping list autocomplete
 const UK_PRODUCTS_DB = [
@@ -394,12 +395,6 @@ function avg(...vals) {
   return valid.length ? valid.reduce((a,b) => a+b, 0) / valid.length : 0;
 }
 
-function categoryEmoji(cat) {
-  const map = { Dairy:'🥛', Meat:'🥩', Fish:'🐟', Bakery:'🍞', 'Fruit & Veg':'🥦',
-    Snacks:'🍿', Biscuits:'🍪', Spreads:'🫙', Drinks:'🥤', Frozen:'❄️',
-    'Ready Meals':'🍱', Eggs:'🥚', Cheese:'🧀', Vegetarian:'🌿', Condiments:'🧴' };
-  return map[cat] || '🛒';
-}
 
 // ══════════════════════════════════════════════════════════════
 // ICONS
@@ -446,7 +441,7 @@ const ShopListCtx = createContext(null);
 function StyleInjector() {
   useEffect(() => {
     const el = document.createElement('style');
-    el.textContent = GLOBAL_CSS;
+    el.textContent = GLOBAL_CSS + REVIEW_CSS;
     document.head.appendChild(el);
     return () => document.head.removeChild(el);
   }, []);
@@ -499,7 +494,7 @@ function StarPicker({ value, onChange, label }) {
       {label && <div style={{fontSize:13,color:'var(--muted)',marginBottom:6}}>{label}</div>}
       <div style={{display:'flex',gap:6}}>
         {[1,2,3,4,5].map(s => (
-          <button key={s} onMouseEnter={()=>setHover(s)} onMouseLeave={()=>setHover(0)}
+          <button type="button" key={s} aria-label={`${s} star${s>1?"s":""}`} onMouseEnter={()=>setHover(s)} onMouseLeave={()=>setHover(0)}
             onClick={()=>onChange(s)} style={{background:'none',border:'none',padding:2,cursor:'pointer'}}>
             <svg width="28" height="28" viewBox="0 0 24 24"
               fill={(hover||value)>=s?'#F5A623':'none'}
@@ -550,38 +545,38 @@ function RatingBar({ label, value }) {
 // PRODUCT CARD
 // ══════════════════════════════════════════════════════════════
 function ProductCard({ product, reviewer, onClick }) {
-  const overall = avg(product.avg_taste, product.avg_value, product.avg_quality);
+  if (!product) return null;
+  const overall = Number(product.score) || avg(product.avg_taste||0, product.avg_value||0, product.avg_quality||0);
+  const reviews = product.review_count || 0;
   return (
     <div className="card" style={{margin:'0 16px 12px',cursor:'pointer'}} onClick={()=>onClick(product)}>
-      <div style={{display:'flex',gap:12,padding:14}}>
-        <div style={{width:72,height:72,borderRadius:10,background:'var(--surface2)',flexShrink:0,
-          display:'flex',alignItems:'center',justifyContent:'center',fontSize:32,overflow:'hidden'}}>
+      <div style={{display:'flex',gap:12,padding:12,alignItems:'center'}}>
+        <div style={{width:72,height:72,borderRadius:10,background:'#fff',flexShrink:0,overflow:'hidden',
+          border:'1px solid var(--border)'}}>
           <ProductImage product={product}/>
         </div>
         <div style={{flex:1,minWidth:0}}>
-          <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:8}}>
-            <div>
-              <div style={{fontWeight:700,fontSize:15,lineHeight:1.3}}>{product.name}</div>
-              <div style={{fontSize:13,color:'var(--muted)',marginTop:2}}>{product.brand}{product.supermarket && <> · <span className="badge badge-accent" style={{fontSize:11,padding:'1px 7px'}}>{product.supermarket}</span></>}</div>
-            </div>
-            <div style={{textAlign:'right',flexShrink:0}}>
-              <StarDisplay value={overall} size={14}/>
-              <div style={{fontSize:12,color:'var(--muted)',marginTop:2}}>{product.review_count} reviews</div>
-            </div>
+          <div style={{fontWeight:700,fontSize:15,lineHeight:1.3,overflow:'hidden',display:'-webkit-box',
+            WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>{product.name}</div>
+          <div style={{fontSize:13,color:'var(--muted)',marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>
+            {[product.brand, product.category].filter(Boolean).join(' · ')}
           </div>
-          {product.ai_summary && (
-            <p style={{fontSize:13,color:'var(--muted)',marginTop:8,lineHeight:1.5,
-              overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>
-              {product.ai_summary}
-            </p>
-          )}
+          <div style={{display:'flex',gap:6,marginTop:6,flexWrap:'wrap',alignItems:'center'}}>
+            {reviews > 0
+              ? <span style={{fontSize:12,color:'var(--muted)'}}>{reviews} review{reviews===1?'':'s'}</span>
+              : <span className="badge" style={{background:'var(--surface2)',color:'var(--muted)',fontSize:11}}>Be the first to review</span>}
+            {product.buy_again_pct != null && reviews > 0 && (
+              <span className="badge badge-success" style={{fontSize:11}}>{product.buy_again_pct}% would buy again</span>
+            )}
+          </div>
           {reviewer && (
-            <div style={{display:'flex',alignItems:'center',gap:6,marginTop:8}}>
-              <Avatar initials={reviewer.initials} size={20}/>
+            <div style={{display:'flex',alignItems:'center',gap:6,marginTop:6}}>
+              <Avatar initials={reviewer.initials || reviewer.display_name?.slice(0,2)} size={20}/>
               <span style={{fontSize:12,color:'var(--muted)'}}>{reviewer.display_name} reviewed this</span>
             </div>
           )}
         </div>
+        <ScoreBadge value={reviews > 0 ? overall : 0}/>
       </div>
     </div>
   );
@@ -591,27 +586,41 @@ function ProductCard({ product, reviewer, onClick }) {
 // REVIEW CARD
 // ══════════════════════════════════════════════════════════════
 function ReviewCard({ review, compact=false }) {
+  const name = review.is_anonymous ? 'Anonymous'
+    : (review.display_name || review.users?.display_name || 'Shopper');
+  const initials = review.is_anonymous ? null : (review.initials || name.slice(0,2).toUpperCase());
+  const overall = avg(review.taste_rating, review.value_rating, review.quality_rating);
   return (
     <div style={{padding:'14px 0',borderBottom:'1px solid var(--border)'}}>
       <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:8}}>
-        <Avatar initials={review.is_anonymous ? null : review.initials} size={32}/>
-        <div style={{flex:1}}>
-          <div style={{fontWeight:600,fontSize:14}}>{review.is_anonymous ? 'Anonymous' : review.display_name}</div>
-          <div style={{fontSize:12,color:'var(--muted)'}}>{fmt(review.created_at)}</div>
+        <Avatar initials={initials} url={review.users?.avatar_url} size={32}/>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontWeight:600,fontSize:14}}>{name}</div>
+          <div style={{fontSize:12,color:'var(--muted)'}}>
+            {[fmt(review.created_at), review.store, review.price_paid != null ? `£${Number(review.price_paid).toFixed(2)}` : null].filter(Boolean).join(' · ')}
+          </div>
         </div>
-        <StarDisplay value={avg(review.taste_rating,review.value_rating,review.quality_rating)} size={14}/>
+        <ScoreBadge value={overall} size="sm"/>
       </div>
+      {review.would_buy_again != null && (
+        <div style={{fontSize:13,fontWeight:600,marginBottom:8,color:review.would_buy_again?'var(--success)':'var(--danger)'}}>
+          {review.would_buy_again ? '👍 Would buy again' : '👎 Wouldn’t buy again'}
+        </div>
+      )}
       {!compact && (
-        <div style={{display:'flex',gap:12,marginBottom:8}}>
+        <div style={{display:'flex',gap:16,marginBottom:8}}>
           {[['Taste',review.taste_rating],['Value',review.value_rating],['Quality',review.quality_rating]].map(([l,v])=>(
-            <div key={l} style={{textAlign:'center'}}>
-              <div style={{fontSize:11,color:'var(--muted)'}}>{l}</div>
-              <div style={{fontSize:13,fontWeight:700,color:'var(--amber)'}}>{v}/5</div>
-            </div>
+            <div key={l} style={{fontSize:12,color:'var(--muted)'}}>{l} <b style={{color:'var(--text)'}}>{v}/5</b></div>
           ))}
         </div>
       )}
+      {!compact && <ReviewAttributeChips attributes={review.attributes}/>}
       {review.text && <p style={{fontSize:14,lineHeight:1.6,color:'var(--text)'}}>{review.text}</p>}
+      {!compact && review.tags?.length > 0 && (
+        <div style={{display:'flex',flexWrap:'wrap',gap:6,marginTop:8}}>
+          {review.tags.map(t=><span key={t} className="badge badge-accent">{t}</span>)}
+        </div>
+      )}
     </div>
   );
 }
@@ -762,9 +771,10 @@ function OnboardingScreen() {
 // ══════════════════════════════════════════════════════════════
 // HOME SCREEN
 // ══════════════════════════════════════════════════════════════
-function HomeScreen({ onProduct }) {
+function HomeScreen({ onProduct, onBrowse }) {
   const { user } = useContext(AuthCtx);
   const [feed, setFeed] = useState([]);
+  const [trending, setTrending] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const startY = useRef(0);
@@ -772,21 +782,32 @@ function HomeScreen({ onProduct }) {
 
   const load = useCallback(async () => {
     if (IS_DEMO) {
-      await new Promise(r=>setTimeout(r,700));
-      const enriched = MOCK_REVIEWS.map(rev => ({
-        ...rev,
-        product: MOCK_PRODUCTS.find(p=>p.id===rev.product_id),
-      })).filter(r=>r.product).slice(0,10);
-      setFeed(enriched);
+      await new Promise(r=>setTimeout(r,500));
+      setFeed(MOCK_REVIEWS.map(rev => ({ ...rev, product: MOCK_PRODUCTS.find(p=>p.id===rev.product_id) })).filter(r=>r.product).slice(0,10));
+      setTrending(MOCK_PRODUCTS.slice(0,6));
       setLoading(false); setRefreshing(false);
       return;
     }
-    try {
-      const { data } = await supabase.from('reviews')
-        .select('*, products(*), users(display_name,avatar_url)')
-        .order('created_at', { ascending:false }).limit(20);
-      setFeed(data||[]);
-    } catch { }
+    const cols = 'id,barcode,name,brand,category,image_url,stores,score,avg_taste,avg_value,avg_quality,review_count,buy_again_pct,attribute_stats,top_tags,avg_price';
+    const [feedRes, trendRes] = await Promise.allSettled([
+      supabase.from('reviews')
+        .select(`*, products(${cols}), users(display_name,avatar_url)`)
+        .order('created_at', { ascending:false }).limit(20),
+      supabase.from('products').select(cols)
+        .gt('review_count', 0)
+        .order('weekly_review_count', { ascending:false })
+        .order('review_count', { ascending:false })
+        .limit(10),
+    ]);
+    if (feedRes.status==='fulfilled') setFeed((feedRes.value.data||[]).map(r=>({ ...r, product: r.products })));
+    let t = trendRes.status==='fulfilled' ? (trendRes.value.data||[]) : [];
+    if (t.length < 4) {
+      // Not much reviewed yet: show popular products that have photos, to give people something to tap.
+      const { data } = await supabase.from('products').select(cols)
+        .not('image_url','is',null).order('created_at',{ ascending:true }).limit(10);
+      t = [...t, ...(data||[]).filter(p=>!t.some(x=>x.id===p.id))].slice(0,10);
+    }
+    setTrending(t);
     setLoading(false); setRefreshing(false);
   }, []);
 
@@ -799,16 +820,18 @@ function HomeScreen({ onProduct }) {
     }
   }
 
+  const firstName = (user?.display_name || '').split(' ')[0];
+
   return (
     <div className="screen" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
       {/* Header */}
       <div style={{background:'var(--surface)',padding:'16px 16px 12px',position:'sticky',top:0,zIndex:10,
         borderBottom:'1px solid var(--border)',display:'flex',alignItems:'center',justifyContent:'space-between'}}>
         <div>
-          <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-0.5}}>🛒 Tasted</h1>
-          <p style={{fontSize:13,color:'var(--muted)'}}>Know what's worth buying.</p>
+          <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-0.5}}>Tasted</h1>
+          <p style={{fontSize:13,color:'var(--muted)'}}>{firstName ? `Hi ${firstName} — what are you trying today?` : "Know what's worth buying."}</p>
         </div>
-        <button onClick={()=>navigate('profile',{userId:user?.id})} style={{background:'none',border:'none'}}>
+        <button onClick={()=>navigate('profile',{userId:user?.id})} style={{background:'none',border:'none'}} aria-label="Your profile">
           <Avatar initials={user?.initials||user?.display_name?.slice(0,2)||'?'} size={38}/>
         </button>
       </div>
@@ -817,45 +840,59 @@ function HomeScreen({ onProduct }) {
         <div style={{textAlign:'center',padding:'12px',color:'var(--muted)',fontSize:13}}>Refreshing…</div>
       )}
 
-      {/* Trending section */}
+      {/* Trending */}
       <div className="section-head" style={{marginTop:8}}>
-        <span className="section-title">🔥 Trending now</span>
+        <span className="section-title">🔥 Popular right now</span>
       </div>
       <div style={{display:'flex',gap:12,overflowX:'auto',padding:'0 16px 16px',scrollbarWidth:'none'}}>
         {loading ? [1,2,3].map(i=>(
-          <div key={i} className="skeleton" style={{width:140,height:160,borderRadius:12,flexShrink:0}}/>
-        )) : MOCK_PRODUCTS.slice(0,5).map(p=>{
-          const o = avg(p.avg_taste,p.avg_value,p.avg_quality);
+          <div key={i} className="skeleton" style={{width:148,height:196,borderRadius:12,flexShrink:0}}/>
+        )) : trending.map(p=>{
+          const o = Number(p.score) || avg(p.avg_taste||0,p.avg_value||0,p.avg_quality||0);
           return (
-            <div key={p.id} className="card" style={{width:148,flexShrink:0,cursor:'pointer',padding:12}}
-              onClick={()=>onProduct(p)}>
-              <div style={{fontSize:36,textAlign:'center',marginBottom:8}}>{categoryEmoji(p.category)}</div>
-              <div style={{fontSize:13,fontWeight:700,lineHeight:1.3,marginBottom:4}}>{p.name}</div>
-              <div style={{fontSize:11,color:'var(--muted)',marginBottom:6}}>{p.brand}</div>
-              <StarDisplay value={o} size={12}/>
+            <div key={p.id} className="card" style={{width:148,flexShrink:0,cursor:'pointer'}} onClick={()=>onProduct(p)}>
+              <div style={{height:110,background:'#fff',position:'relative'}}>
+                <ProductImage product={p} emojiSize={40}/>
+                {p.review_count>0 && <div style={{position:'absolute',top:6,right:6}}><ScoreBadge value={o} size="sm"/></div>}
+              </div>
+              <div style={{padding:10}}>
+                <div style={{fontSize:13,fontWeight:700,lineHeight:1.3,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>{p.name}</div>
+                <div style={{fontSize:11,color:'var(--muted)',marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.brand}</div>
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* Recent reviews */}
+      {/* Browse aisles */}
       <div className="section-head">
+        <span className="section-title">Browse aisles</span>
+      </div>
+      <div className="aisle-grid">
+        {CATEGORIES.filter(c=>c.name!=='Other').slice(0,12).map(c=>(
+          <button key={c.name} className="aisle" onClick={()=>onBrowse?.(c.name)}>
+            <span>{c.emoji}</span><span>{c.name}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Recent reviews */}
+      <div className="section-head" style={{marginTop:8}}>
         <span className="section-title">Latest reviews</span>
-        <TrendIco/>
       </div>
 
       {loading ? (
-        [1,2,3,4].map(i=><SkeletonProductCard key={i}/>)
+        [1,2,3].map(i=><SkeletonProductCard key={i}/>)
       ) : feed.length === 0 ? (
-        <div style={{textAlign:'center',padding:'48px 24px',color:'var(--muted)'}}>
+        <div style={{textAlign:'center',padding:'40px 24px',color:'var(--muted)'}}>
           <div style={{fontSize:48,marginBottom:12}}>🍽️</div>
-          <div style={{fontWeight:600,marginBottom:4}}>Nothing in your feed yet</div>
-          <div style={{fontSize:14}}>Follow some reviewers or scan your first product to get started.</div>
+          <div style={{fontWeight:600,marginBottom:4}}>No reviews yet</div>
+          <div style={{fontSize:14}}>Scan something from your cupboard and be the first.</div>
         </div>
       ) : (
         feed.map(item => (
           <ProductCard key={item.id} product={item.product}
-            reviewer={item.is_anonymous ? null : { display_name: item.display_name, initials: item.initials }}
+            reviewer={item.is_anonymous ? null : { display_name: item.display_name || item.users?.display_name || 'Someone', initials: item.initials }}
             onClick={onProduct}/>
         ))
       )}
@@ -866,10 +903,10 @@ function HomeScreen({ onProduct }) {
 // ══════════════════════════════════════════════════════════════
 // SEARCH SCREEN
 // ══════════════════════════════════════════════════════════════
-function SearchScreen({ onProduct }) {
+function SearchScreen({ onProduct, initialCategory = '' }) {
   const [q, setQ] = useState('');
   const [supermarket, setSupermarket] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(initialCategory);
   const [results, setResults] = useState(IS_DEMO ? MOCK_PRODUCTS : []);
   const [loading, setLoading] = useState(false);
   const debounce = useRef(null);
@@ -888,6 +925,7 @@ function SearchScreen({ onProduct }) {
     try {
       if (HAS_API) {
         const params = new URLSearchParams({ q: cleanSearch(query), supermarket: sup||'', category: cat||'' });
+        // (API uses the same search_products() function as below)
         const res = await Promise.race([
           fetch(`${API_URL}/search?${params}`),
           new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')), 8000)),
@@ -895,14 +933,9 @@ function SearchScreen({ onProduct }) {
         const json = await res.json();
         setResults(json.results || []);
       } else {
-        let qb = supabase
-          .from('products')
-          .select('id,barcode,name,brand,category,supermarket,image_url,ai_summary');
-        const term = cleanSearch(query);
-        if (term) qb = qb.or(`name.ilike.%${term}%,brand.ilike.%${term}%`);
-        if (sup)   qb = qb.eq('supermarket', sup);
-        if (cat)   qb = qb.eq('category', cat);
-        qb = qb.order('review_count', { ascending: false }).limit(30);
+        const qb = supabase.rpc('search_products', {
+          q: cleanSearch(query), p_store: sup||'', p_category: cat||'', p_limit: 40,
+        });
 
         const { data } = await Promise.race([
           qb,
@@ -916,6 +949,8 @@ function SearchScreen({ onProduct }) {
       setLoading(false);
     }
   }, []);
+
+  useEffect(()=>{ if (initialCategory) search('', '', initialCategory); }, [initialCategory, search]);
 
   function handleQ(v) {
     setQ(v);
@@ -945,8 +980,8 @@ function SearchScreen({ onProduct }) {
         </div>
         <div className="chip-row">
           {CATEGORIES.map(c=>(
-            <button key={c} className={`chip${category===c?' active':''}`}
-              onClick={()=>handleFilter(supermarket,category===c?'':c)}>{c}</button>
+            <button key={c.name} className={`chip${category===c.name?' active':''}`}
+              onClick={()=>handleFilter(supermarket,category===c.name?'':c.name)}>{c.emoji} {c.name}</button>
           ))}
         </div>
       </div>
@@ -956,8 +991,10 @@ function SearchScreen({ onProduct }) {
           results.length===0 ? (
             <div style={{textAlign:'center',padding:'48px 24px',color:'var(--muted)'}}>
               <div style={{fontSize:48,marginBottom:12}}>🔍</div>
-              <div style={{fontWeight:600,marginBottom:4}}>No results found</div>
-              <div style={{fontSize:14}}>Try scanning the barcode instead — or add the product manually.</div>
+              <div style={{fontWeight:600,marginBottom:4}}>{q||category||supermarket ? 'No results found' : 'Search thousands of UK products'}</div>
+              <div style={{fontSize:14}}>{supermarket && !q
+                ? `Nobody has reviewed anything from ${supermarket} yet. Clear the store filter to see everything.`
+                : 'Try a brand or product name, or scan the barcode.'}</div>
             </div>
           ) : results.map(p=><ProductCard key={p.id} product={p} onClick={onProduct}/>)
         )}
@@ -1135,12 +1172,13 @@ function ScanScreen({ onClose, onProduct }) {
         const { data } = await Promise.race([
           supabase.from('products').insert({
             barcode:newP.barcode||null, name:newP.name, brand:newP.brand,
-            supermarket:newP.supermarket, category:newP.category,
+            supermarket:newP.supermarket||null, category:form.category||null,
+            stores: newP.supermarket ? [newP.supermarket] : [],
           }).select().single(),
           new Promise((_,r) => setTimeout(() => r(new Error('timeout')), 8000)),
         ]);
         if (!data) throw new Error('insert failed');
-        newP.id = data.id;
+        Object.assign(newP, data);
       }
       showToast('Product added!');
       onProduct(newP);
@@ -1205,7 +1243,7 @@ function ScanScreen({ onClose, onProduct }) {
           </select>
           <select value={form.category} onChange={e=>setForm(f=>({...f,category:e.target.value}))}>
             <option value="">Category (optional)</option>
-            {CATEGORIES.map(c=><option key={c}>{c}</option>)}
+            {CATEGORIES.map(c=><option key={c.name}>{c.name}</option>)}
           </select>
           <button type="submit" className="btn btn-primary btn-full" style={{height:48,marginTop:8}} disabled={saving}>
             {saving ? 'Saving…' : 'Add product'}
@@ -1272,85 +1310,152 @@ function ReviewForm({ product, onClose, onSubmitted }) {
   const [taste,   setTaste]   = useState(0);
   const [value,   setValue]   = useState(0);
   const [quality, setQuality] = useState(0);
+  const [buyAgain, setBuyAgain] = useState(null);
+  const [attrKeys, setAttrKeys] = useState(() => attributesFor(product.category));
+  const [attrs,   setAttrs]   = useState({});
+  const [showMoreAttrs, setShowMoreAttrs] = useState(false);
+  const [store,   setStore]   = useState(product.stores?.[0] || product.supermarket || '');
+  const [price,   setPrice]   = useState('');
+  const [tags,    setTags]    = useState([]);
   const [text,    setText]    = useState('');
   const [anon,    setAnon]    = useState(false);
   const [saving,  setSaving]  = useState(false);
 
-  const freeReviewsLeft = IS_DEMO ? (5 - 2) : 3; // demo: pretend 2 used
+  const ready = taste && value && quality;
+  const extraAttrs = Object.keys(ATTRIBUTES).filter(k => !attrKeys.includes(k));
+
+  function setAttr(k, v) {
+    setAttrs(prev => { const n = { ...prev }; if (v === null) delete n[k]; else n[k] = v; return n; });
+  }
+  function toggleTag(t) { setTags(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]); }
 
   async function submit(e) {
     e.preventDefault();
-    if (!taste||!value||!quality) { showToast('Please rate all three categories'); return; }
-    if (!IS_DEMO && !user?.is_premium && freeReviewsLeft<=0) {
-      showToast('Free tier limit reached — upgrade for unlimited reviews');
-      return;
-    }
+    if (!ready) { showToast('Please rate taste, value and quality'); return; }
+    const priceNum = price.trim() === '' ? null : Number(price);
+    if (priceNum != null && (Number.isNaN(priceNum) || priceNum < 0)) { showToast('Price looks wrong'); return; }
     setSaving(true);
-    const review = {
-      id: `r-${Date.now()}`,
-      product_id:     product.id,
-      user_id:        anon ? null : user?.id,
-      display_name:   anon ? 'Anonymous' : (user?.display_name || 'You'),
-      initials:       anon ? null : (user?.initials || user?.display_name?.slice(0,2)),
-      taste_rating:   taste,
-      value_rating:   value,
-      quality_rating: quality,
-      text:           text.trim(),
-      is_anonymous:   anon,
-      created_at:     new Date().toISOString(),
+    const row = {
+      product_id:      product.id,
+      user_id:         anon ? null : user?.id,
+      taste_rating:    taste,
+      value_rating:    value,
+      quality_rating:  quality,
+      text:            text.trim(),
+      is_anonymous:    anon,
+      attributes:      attrs,
+      would_buy_again: buyAgain,
+      store:           store || null,
+      price_paid:      priceNum,
+      tags,
     };
     if (!IS_DEMO) {
-      const { error } = await supabase.from('reviews').insert({
-        product_id: product.id, user_id: anon?null:user?.id,
-        taste_rating:taste, value_rating:value, quality_rating:quality,
-        text:text.trim(), is_anonymous:anon,
-      });
+      const { error } = await supabase.from('reviews').insert(row);
       if (error) { showToast('Could not save review — please try again'); setSaving(false); return; }
     }
-    await new Promise(r=>setTimeout(r,600));
     setSaving(false);
     showToast('Review posted! 🎉');
-    onSubmitted?.(review);
+    onSubmitted?.({
+      ...row, id: `r-${Date.now()}`, created_at: new Date().toISOString(),
+      display_name: anon ? 'Anonymous' : (user?.display_name || 'You'),
+      initials: anon ? null : (user?.initials || user?.display_name?.slice(0,2)),
+    });
     onClose();
   }
 
-  return (
-    <div className="modal-backdrop" onClick={e=>e.target===e.currentTarget&&onClose()}>
+  // Portal to <body>: the product sheet's transform would otherwise trap this "fixed" modal inside it.
+  return createPortal(
+    <div className="modal-backdrop" style={{zIndex:300}} onClick={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal-sheet">
         <div className="modal-handle"/>
-        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:20}}>
-          <h2 style={{fontSize:20,fontWeight:800}}>Write a review</h2>
-          <button onClick={onClose}><XIco/></button>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16}}>
+          <h2 style={{fontSize:20,fontWeight:800}}>Review</h2>
+          <button onClick={onClose} aria-label="Close"><XIco/></button>
         </div>
 
-        <div style={{display:'flex',gap:10,padding:12,background:'var(--surface2)',borderRadius:10,marginBottom:24}}>
-          <div style={{fontSize:28}}>{categoryEmoji(product.category)}</div>
+        <div style={{display:'flex',gap:12,alignItems:'center',padding:10,background:'var(--surface2)',borderRadius:12,marginBottom:20}}>
+          <div style={{width:48,height:48,borderRadius:8,overflow:'hidden',background:'#fff',flexShrink:0}}>
+            <ProductImage product={product} emojiSize={24}/>
+          </div>
+          <div style={{minWidth:0}}>
+            <div style={{fontWeight:700,lineHeight:1.3}}>{product.name}</div>
+            <div style={{fontSize:13,color:'var(--muted)'}}>{[product.brand, product.category].filter(Boolean).join(' · ')}</div>
+          </div>
+        </div>
+
+        <form onSubmit={submit} style={{display:'flex',flexDirection:'column',gap:22}}>
           <div>
-            <div style={{fontWeight:700}}>{product.name}</div>
-            <div style={{fontSize:13,color:'var(--muted)'}}>{[product.brand, product.supermarket].filter(Boolean).join(' · ')}</div>
+            <div className="field-label">Your rating</div>
+            <div style={{display:'flex',flexDirection:'column',gap:10}}>
+              <StarPicker label="Taste" value={taste} onChange={setTaste}/>
+              <StarPicker label="Value for money" value={value} onChange={setValue}/>
+              <StarPicker label="Quality" value={quality} onChange={setQuality}/>
+            </div>
           </div>
-        </div>
 
-        {!user?.is_premium && (
-          <div style={{fontSize:13,color:'var(--muted)',marginBottom:16,padding:'8px 12px',
-            background:'var(--amber-bg)',borderRadius:8}}>
-            Free tier: {freeReviewsLeft} review{freeReviewsLeft!==1?'s':''} remaining this month.
+          <div>
+            <div className="field-label">Would you buy it again?</div>
+            <div className="pill-toggle">
+              <button type="button" className={buyAgain===true?'on-yes':''} onClick={()=>setBuyAgain(buyAgain===true?null:true)}>👍 Yes</button>
+              <button type="button" className={buyAgain===false?'on-no':''} onClick={()=>setBuyAgain(buyAgain===false?null:false)}>👎 No</button>
+            </div>
           </div>
-        )}
 
-        <form onSubmit={submit} style={{display:'flex',flexDirection:'column',gap:20}}>
-          <StarPicker label="Taste" value={taste} onChange={setTaste}/>
-          <StarPicker label="Value for money" value={value} onChange={setValue}/>
-          <StarPicker label="Quality" value={quality} onChange={setQuality}/>
+          <div>
+            <div className="field-label">Taste profile <span style={{textTransform:'none',fontWeight:400,letterSpacing:0}}>· slide or skip</span></div>
+            <div style={{display:'flex',flexDirection:'column',gap:10}}>
+              {attrKeys.map(k=>(
+                <AttributeSlider key={k} attrKey={k} value={attrs[k] ?? null} onChange={v=>setAttr(k,v)}
+                  onRemove={attributesFor(product.category).includes(k) ? null : ()=>{ setAttr(k,null); setAttrKeys(prev=>prev.filter(x=>x!==k)); }}/>
+              ))}
+            </div>
+            {extraAttrs.length > 0 && (
+              showMoreAttrs ? (
+                <div className="chip-row" style={{flexWrap:'wrap',marginTop:10}}>
+                  {extraAttrs.map(k=>(
+                    <button type="button" key={k} className="chip" onClick={()=>{ setAttrKeys(prev=>[...prev,k]); setShowMoreAttrs(false); }}>
+                      + {ATTRIBUTES[k].label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button type="button" className="btn btn-ghost btn-sm" style={{marginTop:6,paddingLeft:0}}
+                  onClick={()=>setShowMoreAttrs(true)}>+ Rate something else</button>
+              )
+            )}
+          </div>
+
+          <div>
+            <div className="field-label">Quick tags</div>
+            <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+              {TAGS.map(t=>(
+                <button type="button" key={t} className={`chip${tags.includes(t)?' active':''}`} onClick={()=>toggleTag(t)}>{t}</button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="field-label">Where & how much <span style={{textTransform:'none',fontWeight:400,letterSpacing:0}}>· optional</span></div>
+            <div className="chip-row" style={{flexWrap:'wrap'}}>
+              {SUPERMARKETS.map(s=>(
+                <button type="button" key={s} className={`chip${store===s?' active':''}`} onClick={()=>setStore(store===s?'':s)}>{s}</button>
+              ))}
+            </div>
+            <div style={{position:'relative',marginTop:8,maxWidth:160}}>
+              <span style={{position:'absolute',left:12,top:'50%',transform:'translateY(-50%)',color:'var(--muted)'}}>£</span>
+              <input inputMode="decimal" placeholder="Price paid" value={price}
+                onChange={e=>setPrice(e.target.value.replace(/[^0-9.]/g,'').slice(0,7))} style={{paddingLeft:26}}/>
+            </div>
+          </div>
 
           <div>
             <div style={{display:'flex',justifyContent:'space-between',marginBottom:6}}>
-              <label style={{fontSize:13,color:'var(--muted)'}}>Your review (optional)</label>
+              <span className="field-label" style={{marginBottom:0}}>Anything else? <span style={{textTransform:'none',fontWeight:400,letterSpacing:0}}>· optional</span></span>
               <span style={{fontSize:13,color:text.length>480?'var(--danger)':'var(--muted)'}}>{text.length}/500</span>
             </div>
             <textarea value={text} onChange={e=>setText(e.target.value.slice(0,500))}
-              placeholder="What did you think? Be honest — other shoppers will thank you."
-              rows={4} style={{resize:'vertical'}}/>
+              placeholder="What stood out? Other shoppers will thank you."
+              rows={3} style={{resize:'vertical'}}/>
           </div>
 
           <label style={{display:'flex',alignItems:'center',justifyContent:'space-between',cursor:'pointer'}}>
@@ -1361,12 +1466,13 @@ function ReviewForm({ product, onClose, onSubmitted }) {
             <Toggle checked={anon} onChange={setAnon}/>
           </label>
 
-          <button type="submit" className="btn btn-primary btn-full" style={{height:48}} disabled={saving||!taste||!value||!quality}>
-            {saving ? 'Posting…' : 'Post review'}
+          <button type="submit" className="btn btn-primary btn-full" style={{height:50,position:'sticky',bottom:0,zIndex:5,boxShadow:'0 -8px 16px var(--surface)'}} disabled={saving||!ready}>
+            {saving ? 'Posting…' : ready ? 'Post review' : 'Rate taste, value & quality to post'}
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -1384,7 +1490,30 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
   const [showReview, setShowReview] = useState(false);
   const inList = isInList(initialProduct.id);
 
-  const overall = avg(product.avg_taste||0, product.avg_value||0, product.avg_quality||0);
+  const overall = Number(product.score) || avg(Number(product.avg_taste)||0, Number(product.avg_value)||0, Number(product.avg_quality)||0);
+  const reviewCount = Math.max(product.review_count||0, reviews.length);
+  // Until the DB aggregates arrive, fold in any reviews loaded on this page.
+  const attrStats = useMemo(()=>{
+    if (product.attribute_stats && Object.keys(product.attribute_stats).length) return product.attribute_stats;
+    const out = {};
+    reviews.forEach(r=>Object.entries(r.attributes||{}).forEach(([k,v])=>{
+      if (typeof v!=='number') return;
+      const s = out[k] ||= { n:0, sum:0, dist:[0,0,0,0,0] };
+      s.n++; s.sum+=v; s.dist[Math.round(v)+2]++;
+    }));
+    Object.values(out).forEach(s=>{ s.avg = s.sum/s.n; });
+    return out;
+  },[product.attribute_stats, reviews]);
+  const buyAgainPct = useMemo(()=>{
+    if (product.buy_again_pct!=null) return product.buy_again_pct;
+    const answered = reviews.filter(r=>r.would_buy_again!=null);
+    return answered.length ? Math.round(100*answered.filter(r=>r.would_buy_again).length/answered.length) : null;
+  },[product.buy_again_pct, reviews]);
+  const topTags = useMemo(()=>{
+    if (product.top_tags?.length) return product.top_tags;
+    const c = {}; reviews.forEach(r=>(r.tags||[]).forEach(t=>{ c[t]=(c[t]||0)+1; }));
+    return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([t])=>t);
+  },[product.top_tags, reviews]);
 
   useEffect(()=>{
     async function load(){
@@ -1403,6 +1532,9 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
         }
         return;
       }
+      // Refresh the product row so aggregates (taste profile etc.) are current.
+      supabase.from('products').select('*').eq('id', product.id).single()
+        .then(({ data }) => { if (data) setProduct(p => ({ ...p, ...data })); }, () => {});
       try{
         const { data } = await supabase.from('reviews')
           .select('*, users(display_name,avatar_url)')
@@ -1479,13 +1611,6 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
             border:'none',borderRadius:9999,padding:8,color:'#fff',display:'flex'}}>
             <BackIco/>
           </button>
-          {!user?.is_premium && (
-            <div style={{position:'absolute',top:16,right:16}}>
-              <a href="#ocado" style={{fontSize:12,background:'rgba(255,255,255,.9)',padding:'5px 10px',
-                borderRadius:9999,color:'#1a1a1a',fontWeight:600,display:'block'}}
-                onClick={e=>e.preventDefault()}>Buy on Ocado ↗</a>
-            </div>
-          )}
         </div>
 
         <div style={{padding:'20px 20px 0'}}>
@@ -1495,23 +1620,51 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
               <h1 style={{fontSize:22,fontWeight:800,lineHeight:1.2}}>{product.name}</h1>
               <p style={{color:'var(--muted)',marginTop:4,fontSize:14}}>{product.brand}</p>
               <div style={{display:'flex',gap:6,marginTop:8,flexWrap:'wrap'}}>
-                {product.supermarket&&<span className="badge badge-accent">{product.supermarket}</span>}
-                {product.category&&<span className="badge" style={{background:'var(--surface2)',color:'var(--muted)'}}>{product.category}</span>}
+                {product.category&&<span className="badge" style={{background:'var(--surface2)',color:'var(--muted)'}}>{categoryEmoji(product.category)} {product.category}</span>}
+                {(product.stores||[]).map(s=><span key={s} className="badge badge-accent">{s}</span>)}
               </div>
             </div>
-            <div style={{textAlign:'right',flexShrink:0}}>
-              <StarDisplay value={overall} size={20}/>
-              <div style={{fontSize:13,color:'var(--muted)',marginTop:4}}>{product.review_count||reviews.length} reviews</div>
-              {product.price&&<div style={{fontSize:18,fontWeight:700,marginTop:4}}>£{product.price.toFixed(2)}</div>}
+            <div style={{textAlign:'center',flexShrink:0}}>
+              <ScoreBadge value={reviewCount>0?overall:0} size="lg"/>
+              <div style={{fontSize:12,color:'var(--muted)',marginTop:4}}>{reviewCount} review{reviewCount===1?'':'s'}</div>
             </div>
           </div>
 
+          {reviewCount>0 && (
+            <div className="stat-row">
+              {buyAgainPct!=null && <div className="stat"><b style={{color:buyAgainPct>=60?'var(--success)':'var(--text)'}}>{buyAgainPct}%</b><span>would buy again</span></div>}
+              {product.avg_price>0 && <div className="stat"><b>£{Number(product.avg_price).toFixed(2)}</b><span>average price paid</span></div>}
+            </div>
+          )}
+
+          {topTags.length>0 && (
+            <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:16}}>
+              {topTags.map(t=><span key={t} className="badge badge-accent">{t}</span>)}
+            </div>
+          )}
+
           {/* Rating breakdown */}
-          <div style={{background:'var(--surface2)',borderRadius:12,padding:14,marginBottom:16}}>
-            <RatingBar label="Taste"   value={product.avg_taste||0}/>
-            <RatingBar label="Value"   value={product.avg_value||0}/>
-            <RatingBar label="Quality" value={product.avg_quality||0}/>
-          </div>
+          {reviewCount>0 ? (
+            <div style={{background:'var(--surface2)',borderRadius:12,padding:14,marginBottom:16}}>
+              <RatingBar label="Taste"   value={Number(product.avg_taste)||0}/>
+              <RatingBar label="Value"   value={Number(product.avg_value)||0}/>
+              <RatingBar label="Quality" value={Number(product.avg_quality)||0}/>
+            </div>
+          ) : (
+            <div style={{background:'var(--accent-light)',borderRadius:12,padding:16,marginBottom:16,textAlign:'center'}}>
+              <div style={{fontWeight:700,marginBottom:4}}>No reviews yet</div>
+              <div style={{fontSize:14,color:'var(--muted)',marginBottom:12}}>Tried it? It takes about 20 seconds.</div>
+              <button className="btn btn-primary" onClick={()=>setShowReview(true)}>Be the first to review</button>
+            </div>
+          )}
+
+          {/* Taste profile */}
+          {Object.keys(attrStats).length>0 && (
+            <div style={{marginBottom:20}}>
+              <h3 style={{fontWeight:700,marginBottom:12}}>Taste profile</h3>
+              <TasteProfile stats={attrStats}/>
+            </div>
+          )}
 
           {/* AI Summary */}
           {(product.ai_summary||aiLoading) && (
@@ -1524,12 +1677,6 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
               {aiLoading
                 ? <div className="skeleton" style={{height:52}}/>
                 : <p style={{fontSize:14,lineHeight:1.6,color:'var(--text)'}}>{product.ai_summary}</p>}
-            </div>
-          )}
-          {reviews.length<3&&!product.ai_summary&&(
-            <div style={{fontSize:13,color:'var(--muted)',marginBottom:16,padding:'10px 12px',
-              background:'var(--surface2)',borderRadius:8}}>
-              AI summary unlocks after 3 reviews — {3-reviews.length} more needed.
             </div>
           )}
 
@@ -1581,7 +1728,13 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
 
         {showReview&&(
           <ReviewForm product={product} onClose={()=>setShowReview(false)}
-            onSubmitted={r=>setReviews(prev=>[r,...prev])}/>
+            onSubmitted={r=>{
+              setReviews(prev=>[r,...prev]);
+              if(!IS_DEMO) setTimeout(()=>{
+                supabase.from('products').select('*').eq('id',product.id).single()
+                  .then(({data})=>{ if(data) setProduct(p=>({...p,...data})); }, ()=>{});
+              }, 400);
+            }}/>
         )}
       </div>
     </div>
@@ -2081,7 +2234,8 @@ export default function App() {
   const [scanOpen,   setScanOpen]   = useState(false);
   const [product,    setProduct]    = useState(null);   // ProductPage modal
   const [profile,    setProfile]    = useState(null);   // ProfileScreen modal (userId)
-  const [compareP,   setCompareP]   = useState(null);   // pre-load for compare tab
+  const [compareP,   setCompareP]   = useState(null);
+  const [browseCat,  setBrowseCat]  = useState('');   // pre-load for compare tab
 
   // ── Toast ─────────────────────────────────────────────────
   const [toast,      setToast]      = useState(null);
@@ -2216,13 +2370,13 @@ export default function App() {
           <div style={{position:'relative',height:'100dvh',minHeight:'-webkit-fill-available',overflow:'hidden',maxWidth:640,margin:'0 auto'}}>
 
             {/* Tab screens */}
-            {tab==='home'    && <HomeScreen key="home"       onProduct={setProduct}/>}
-            {tab==='search'  && <SearchScreen key="search"   onProduct={setProduct}/>}
+            {tab==='home'    && <HomeScreen key="home"       onProduct={setProduct} onBrowse={c=>{ setBrowseCat(c); setTab('search'); }}/>}
+            {tab==='search'  && <SearchScreen key={`search-${browseCat}`} initialCategory={browseCat} onProduct={setProduct}/>}
             {tab==='compare' && <CompareScreen key="compare" focusProduct={compareP}/>}
             {tab==='list'    && <ShoppingListScreen key="list"/>}
 
             {/* Bottom nav */}
-            <BottomNav tab={tab} onChange={setTab} onScan={()=>setScanOpen(true)}/>
+            <BottomNav tab={tab} onChange={t=>{ if(t==='search') setBrowseCat(''); setTab(t); }} onScan={()=>setScanOpen(true)}/>
 
             {/* Scanner overlay */}
             {scanOpen && (
