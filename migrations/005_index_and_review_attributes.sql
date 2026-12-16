@@ -33,38 +33,22 @@ SELECT CASE
   WHEN lower(p_name || ' ' || coalesce(p_brand,'')) ~* '\m(jam|marmalade|peanut butter|spread|honey|nutella|marmite|curd|syrup|conserve|biscoff spread|treacle)\M' THEN 'Spreads & Preserves'
   WHEN lower(p_name || ' ' || coalesce(p_brand,'')) ~* '\m(baked beans|beans|tinned|canned|chopped tomatoes|passata|sweetcorn|chickpeas|olives|tins?)\M' THEN 'Tins & Jars'
   WHEN lower(p_name || ' ' || coalesce(p_brand,'')) ~* '\m(apples?|bananas?|tomato(es)?|potato(es)?|salad|spinach|berries|strawberr(y|ies)|blueberr(y|ies)|raspberr(y|ies)|grapes|oranges?|lemons?|limes?|carrots?|onions?|avocados?|broccoli|peppers?|cucumber|lettuce|mushrooms?|fruit|veg|vegetables|kale|leeks?|courgettes?|garlic|ginger|pears?|melon|mango|pineapple|raisins|sultanas|dates|apricots)\M' THEN 'Fruit & Veg'
-  WHEN p_category IN ('Spreads & Preserves', 'Sauces & Condiments', 'Drinks', 'Alcohol', 'Plant-based', 'Biscuits & Cakes', 'Breakfast & Cereal', 'Chocolate & Sweets', 'Cheese', 'Snacks & Crisps', 'Frozen', 'Dairy & Eggs', 'Drinks', 'Meat & Poultry', 'Fish & Seafood', 'Ready Meals', 'Bakery', 'Pasta, Rice & Grains', 'Sauces & Condiments', 'Spreads & Preserves', 'Tins & Jars', 'Fruit & Veg', 'Other') THEN p_category
+  WHEN p_category IN ('Spreads & Preserves', 'Sauces & Condiments', 'Drinks', 'Alcohol', 'Plant-based', 'Biscuits & Cakes', 'Breakfast & Cereal', 'Chocolate & Sweets', 'Cheese', 'Snacks & Crisps', 'Frozen', 'Dairy & Eggs', 'Meat & Poultry', 'Fish & Seafood', 'Ready Meals', 'Bakery', 'Pasta, Rice & Grains', 'Tins & Jars', 'Fruit & Veg', 'Other') THEN p_category
   WHEN p_category = 'Beverages' THEN 'Other'
-  WHEN p_category = 'Drinks' THEN 'Drinks'
   WHEN p_category = 'Snacks' THEN 'Snacks & Crisps'
-  WHEN p_category = 'Dairy' THEN 'Dairy & Eggs'
-  WHEN p_category = 'Yogurts' THEN 'Dairy & Eggs'
-  WHEN p_category = 'Eggs' THEN 'Dairy & Eggs'
+  WHEN p_category IN ('Dairy','Yogurts','Eggs','Semi skimmed milks','Whole milks') THEN 'Dairy & Eggs'
   WHEN p_category = 'Condiments' THEN 'Sauces & Condiments'
   WHEN p_category = 'Biscuits' THEN 'Biscuits & Cakes'
   WHEN p_category = 'Meat' THEN 'Meat & Poultry'
-  WHEN p_category = 'Cheese' THEN 'Cheese'
   WHEN p_category = 'Fish' THEN 'Fish & Seafood'
-  WHEN p_category = 'Spreads' THEN 'Spreads & Preserves'
-  WHEN p_category = 'Frozen' THEN 'Frozen'
-  WHEN p_category = 'Bakery' THEN 'Bakery'
-  WHEN p_category = 'Chocolate' THEN 'Chocolate & Sweets'
-  WHEN p_category = 'Confectionery' THEN 'Chocolate & Sweets'
+  WHEN p_category IN ('Spreads','Maple syrups') THEN 'Spreads & Preserves'
+  WHEN p_category IN ('Chocolate','Confectionery') THEN 'Chocolate & Sweets'
   WHEN p_category = 'Cereals' THEN 'Breakfast & Cereal'
   WHEN p_category = 'Pasta' THEN 'Pasta, Rice & Grains'
-  WHEN p_category = 'Soups' THEN 'Ready Meals'
-  WHEN p_category = 'Pizzas' THEN 'Ready Meals'
-  WHEN p_category = 'Vegetables' THEN 'Fruit & Veg'
-  WHEN p_category = 'Fruit' THEN 'Fruit & Veg'
-  WHEN p_category = 'Semi skimmed milks' THEN 'Dairy & Eggs'
-  WHEN p_category = 'Whole milks' THEN 'Dairy & Eggs'
-  WHEN p_category = 'Maple syrups' THEN 'Spreads & Preserves'
+  WHEN p_category IN ('Soups','Pizzas') THEN 'Ready Meals'
+  WHEN p_category IN ('Vegetables','Fruit') THEN 'Fruit & Veg'
   WHEN p_category = 'Protein bars' THEN 'Snacks & Crisps'
   WHEN p_category = 'Protein shakes' THEN 'Drinks'
-  WHEN p_category = 'Protein powders' THEN 'Other'
-  WHEN p_category = 'Groceries' THEN 'Other'
-  WHEN p_category = 'Ready Meals' THEN 'Ready Meals'
-  WHEN p_category = 'Fruit & Veg' THEN 'Fruit & Veg'
   WHEN p_category = 'Vegetarian' THEN 'Plant-based'
   ELSE 'Other' END
 $fn$;
@@ -76,7 +60,7 @@ UPDATE products SET category = tasted_category(name, brand, category_legacy);
 CREATE OR REPLACE FUNCTION products_set_category()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $fn$
 BEGIN
-  IF NEW.category IS NULL OR NEW.category NOT IN ('Spreads & Preserves', 'Sauces & Condiments', 'Drinks', 'Alcohol', 'Plant-based', 'Biscuits & Cakes', 'Breakfast & Cereal', 'Chocolate & Sweets', 'Cheese', 'Snacks & Crisps', 'Frozen', 'Dairy & Eggs', 'Drinks', 'Meat & Poultry', 'Fish & Seafood', 'Ready Meals', 'Bakery', 'Pasta, Rice & Grains', 'Sauces & Condiments', 'Spreads & Preserves', 'Tins & Jars', 'Fruit & Veg', 'Other') THEN
+  IF NEW.category IS NULL OR NEW.category NOT IN ('Spreads & Preserves', 'Sauces & Condiments', 'Drinks', 'Alcohol', 'Plant-based', 'Biscuits & Cakes', 'Breakfast & Cereal', 'Chocolate & Sweets', 'Cheese', 'Snacks & Crisps', 'Frozen', 'Dairy & Eggs', 'Meat & Poultry', 'Fish & Seafood', 'Ready Meals', 'Bakery', 'Pasta, Rice & Grains', 'Tins & Jars', 'Fruit & Veg', 'Other') THEN
     NEW.category_legacy := COALESCE(NEW.category_legacy, NEW.category);
     NEW.category := tasted_category(NEW.name, NEW.brand, NEW.category);
   END IF;
