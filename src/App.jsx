@@ -90,7 +90,8 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { createClient } from '@supabase/supabase-js';
-import { SUPERMARKETS, CATEGORIES, categoryEmoji, attributesFor, ATTRIBUTES, TAGS } from './catalog.js';
+import { SUPERMARKETS, CATEGORIES, attributesFor, ATTRIBUTES, TAGS } from './catalog.js';
+import { CategoryIcon, categoryTint } from './CategoryIcon.jsx';
 import { ScoreBadge, AttributeSlider, TasteProfile, ReviewAttributeChips, REVIEW_CSS } from './ReviewBits.jsx';
 
 // ══════════════════════════════════════════════════════════════
@@ -256,14 +257,24 @@ const GLOBAL_CSS = `
 html{height:100%;height:-webkit-fill-available}
 body{min-height:100%;min-height:-webkit-fill-available}
 html,body,#root{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
-#root{height:100dvh;height:100vh;overflow:hidden}
+#root{height:100vh;height:100dvh;overflow:hidden}
 button{cursor:pointer;font-family:inherit;border:none;background:none}
 a{color:var(--accent);text-decoration:none}
 input,textarea,select{font-family:inherit;font-size:15px;background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:11px 13px;width:100%;outline:none;transition:border-color var(--tr)}
 input:focus,textarea:focus,select:focus{border-color:var(--accent)}
 input::placeholder,textarea::placeholder{color:var(--muted)}
 
-.screen{position:absolute;inset:0;background:var(--bg);overflow-y:auto;padding-bottom:calc(var(--nav) + 12px);animation:fadeUp .22s ease both}
+.screen{position:absolute;inset:0;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom,0px) + 12px);animation:fadeUp .22s ease both}
+.screen-head{background:var(--surface);padding:calc(14px + env(safe-area-inset-top,0px)) 16px 12px;position:sticky;top:0;z-index:10;border-bottom:1px solid var(--border)}
+.list-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.mini-spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent);animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 24px;color:var(--muted)}
+.list-end{text-align:center;color:var(--muted);font-size:13px;padding:16px}
+.link-btn{color:var(--accent);font-weight:600;font-size:14px;padding:8px 0}
+.search-clear{position:absolute;right:6px;width:32px;height:32px;border-radius:50%;font-size:20px;line-height:1;color:var(--muted)}
+.chip-icon{display:inline-flex;align-items:center;gap:6px;padding-left:6px}
+input[type=search]::-webkit-search-cancel-button{display:none}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 
 .card{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;transition:box-shadow var(--tr)}
@@ -299,7 +310,10 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 
 .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);z-index:200;display:flex;align-items:flex-end;justify-content:center;animation:fadeIn .15s ease both}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-.modal-sheet{background:var(--surface);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;animation:slideUp .25s ease both;padding:20px;padding-bottom:32px}
+.modal-sheet{background:var(--surface);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;max-height:calc(100dvh - env(safe-area-inset-top,0px) - 16px);overflow-y:auto;overscroll-behavior:contain;animation:slideUp .25s ease both;padding:20px;padding-bottom:calc(32px + env(safe-area-inset-bottom,0px))}
+.modal-sheet.tall{max-height:96vh;max-height:calc(100dvh - env(safe-area-inset-top,0px) - 8px)}
+.sheet-back{position:sticky;top:0;height:0;z-index:6}
+.sheet-back button{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.5);border-radius:9999px;padding:9px;color:#fff;display:flex;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 @keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
 .modal-handle{width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 20px}
 
@@ -327,7 +341,7 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .section-head{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}
 .section-title{font-size:18px;font-weight:700}
 
-.scan-overlay{position:fixed;inset:0;background:#000;z-index:400;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+.scan-overlay{position:fixed;inset:0;padding-top:env(safe-area-inset-top,0px);background:#000;z-index:400;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
 .viewfinder{position:relative;width:256px;height:256px}
 .vf-corner{position:absolute;width:32px;height:32px;border-style:solid;border-color:var(--accent);transition:all .2s ease}
 .vf-corner.tl{top:0;left:0;border-width:3px 0 0 3px;border-radius:6px 0 0 0}
@@ -350,7 +364,7 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 // ══════════════════════════════════════════════════════════════
 // Strip characters that break PostgREST's or()/ilike filter syntax.
 function cleanSearch(q) {
-  return (q || '').replace(/[,()*%\\:"]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (q || '').replace(/[,()*%_\\:"]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Open Food Facts serves several sizes; ask for the 400px one instead of full-size.
@@ -367,9 +381,9 @@ function ProductImage({ product, size, emojiSize = 32, className, style = {} }) 
   if (!src || failed) {
     return (
       <div className={className ? `${className}-placeholder` : undefined}
-        style={{display:'flex',alignItems:'center',justifyContent:'center',fontSize:emojiSize,
-          width:'100%',height:'100%',background:'var(--surface2)',...style}}>
-        {categoryEmoji(product?.category)}
+        style={{display:'flex',alignItems:'center',justifyContent:'center',
+          width:'100%',height:'100%',background:categoryTint(product?.category),...style}}>
+        <CategoryIcon category={product?.category} size={Math.round(emojiSize*1.5)} plain/>
       </div>
     );
   }
@@ -604,7 +618,7 @@ function ReviewCard({ review, compact=false }) {
       </div>
       {review.would_buy_again != null && (
         <div style={{fontSize:13,fontWeight:600,marginBottom:8,color:review.would_buy_again?'var(--success)':'var(--danger)'}}>
-          {review.would_buy_again ? '👍 Would buy again' : '👎 Wouldn’t buy again'}
+          {review.would_buy_again ? 'Would buy again' : 'Wouldn’t buy again'}
         </div>
       )}
       {!compact && (
@@ -677,10 +691,10 @@ function AuthScreen() {
   }
 
   return (
-    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+    <div style={{minHeight:'100dvh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
       <div style={{width:'100%',maxWidth:400}}>
         <div style={{textAlign:'center',marginBottom:40}}>
-          <div style={{fontSize:42,marginBottom:8}}>🛒</div>
+          <CategoryIcon category="Other" size={64} style={{margin:'0 auto 8px'}}/>
           <h1 style={{fontSize:32,fontWeight:800,letterSpacing:-1}}>Tasted</h1>
           <p style={{color:'var(--muted)',marginTop:6,fontSize:15}}>Know what's worth buying before you buy it.</p>
         </div>
@@ -752,9 +766,9 @@ function OnboardingScreen() {
   }
 
   return (
-    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+    <div style={{minHeight:'100dvh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
       <div style={{width:'100%',maxWidth:400,textAlign:'center'}}>
-        <div style={{fontSize:56,marginBottom:16}}>👋</div>
+        <CategoryIcon category="Fruit & Veg" size={72} style={{margin:'0 auto 16px'}}/>
         <h2 style={{fontSize:26,fontWeight:800,marginBottom:8}}>What should we call you?</h2>
         <p style={{color:'var(--muted)',marginBottom:32}}>Choose a display name for your reviews. You can change this later.</p>
         <input placeholder="e.g. Sarah M." value={name} onChange={e=>setName(e.target.value)}
@@ -773,7 +787,7 @@ function OnboardingScreen() {
 // ══════════════════════════════════════════════════════════════
 function HomeScreen({ onProduct, onBrowse }) {
   const { user } = useContext(AuthCtx);
-  const [feed, setFeed] = useState([]);
+  const [popular, setPopular] = useState([]);
   const [trending, setTrending] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -782,32 +796,26 @@ function HomeScreen({ onProduct, onBrowse }) {
 
   const load = useCallback(async () => {
     if (IS_DEMO) {
-      await new Promise(r=>setTimeout(r,500));
-      setFeed(MOCK_REVIEWS.map(rev => ({ ...rev, product: MOCK_PRODUCTS.find(p=>p.id===rev.product_id) })).filter(r=>r.product).slice(0,10));
+      await new Promise(r=>setTimeout(r,300));
+      setPopular(MOCK_PRODUCTS);
       setTrending(MOCK_PRODUCTS.slice(0,6));
       setLoading(false); setRefreshing(false);
       return;
     }
     const cols = 'id,barcode,name,brand,category,image_url,stores,score,avg_taste,avg_value,avg_quality,review_count,buy_again_pct,attribute_stats,top_tags,avg_price';
-    const [feedRes, trendRes] = await Promise.allSettled([
-      supabase.from('reviews')
-        .select(`*, products(${cols}), users(display_name,avatar_url)`)
-        .order('created_at', { ascending:false }).limit(20),
+    const [popRes, trendRes] = await Promise.allSettled([
+      // "Popular in the UK" is a hand-picked placeholder list for now (products.featured_rank,
+      // set in the database), until there is enough review activity to rank products for real.
       supabase.from('products').select(cols)
-        .gt('review_count', 0)
+        .not('featured_rank','is',null).order('featured_rank',{ ascending:true }).limit(30),
+      supabase.from('products').select(cols)
+        .gt('review_count', 0).eq('is_uk', true)
         .order('weekly_review_count', { ascending:false })
         .order('review_count', { ascending:false })
         .limit(10),
     ]);
-    if (feedRes.status==='fulfilled') setFeed((feedRes.value.data||[]).map(r=>({ ...r, product: r.products })));
-    let t = trendRes.status==='fulfilled' ? (trendRes.value.data||[]) : [];
-    if (t.length < 4) {
-      // Not much reviewed yet: show popular products that have photos, to give people something to tap.
-      const { data } = await supabase.from('products').select(cols)
-        .not('image_url','is',null).order('created_at',{ ascending:true }).limit(10);
-      t = [...t, ...(data||[]).filter(p=>!t.some(x=>x.id===p.id))].slice(0,10);
-    }
-    setTrending(t);
+    if (popRes.status==='fulfilled') setPopular(popRes.value.data||[]);
+    setTrending(trendRes.status==='fulfilled' ? (trendRes.value.data||[]) : []);
     setLoading(false); setRefreshing(false);
   }, []);
 
@@ -815,7 +823,7 @@ function HomeScreen({ onProduct, onBrowse }) {
 
   function handleTouchStart(e){ startY.current = e.touches[0].clientY; }
   function handleTouchEnd(e){
-    if(e.changedTouches[0].clientY - startY.current > 80 && !refreshing){
+    if(e.currentTarget.scrollTop<=0 && e.changedTouches[0].clientY - startY.current > 80 && !refreshing){
       setRefreshing(true); load();
     }
   }
@@ -825,11 +833,10 @@ function HomeScreen({ onProduct, onBrowse }) {
   return (
     <div className="screen" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
       {/* Header */}
-      <div style={{background:'var(--surface)',padding:'16px 16px 12px',position:'sticky',top:0,zIndex:10,
-        borderBottom:'1px solid var(--border)',display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+      <div className="screen-head" style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
         <div>
           <h1 style={{fontSize:24,fontWeight:800,letterSpacing:-0.5}}>Tasted</h1>
-          <p style={{fontSize:13,color:'var(--muted)'}}>{firstName ? `Hi ${firstName} — what are you trying today?` : "Know what's worth buying."}</p>
+          <p style={{fontSize:13,color:'var(--muted)'}}>{firstName ? `Hi ${firstName}, what are you trying today?` : "Know what's worth buying."}</p>
         </div>
         <button onClick={()=>navigate('profile',{userId:user?.id})} style={{background:'none',border:'none'}} aria-label="Your profile">
           <Avatar initials={user?.initials||user?.display_name?.slice(0,2)||'?'} size={38}/>
@@ -840,61 +847,59 @@ function HomeScreen({ onProduct, onBrowse }) {
         <div style={{textAlign:'center',padding:'12px',color:'var(--muted)',fontSize:13}}>Refreshing…</div>
       )}
 
-      {/* Trending */}
-      <div className="section-head" style={{marginTop:8}}>
-        <span className="section-title">🔥 Popular right now</span>
-      </div>
-      <div style={{display:'flex',gap:12,overflowX:'auto',padding:'0 16px 16px',scrollbarWidth:'none'}}>
-        {loading ? [1,2,3].map(i=>(
-          <div key={i} className="skeleton" style={{width:148,height:196,borderRadius:12,flexShrink:0}}/>
-        )) : trending.map(p=>{
-          const o = Number(p.score) || avg(p.avg_taste||0,p.avg_value||0,p.avg_quality||0);
-          return (
-            <div key={p.id} className="card" style={{width:148,flexShrink:0,cursor:'pointer'}} onClick={()=>onProduct(p)}>
-              <div style={{height:110,background:'#fff',position:'relative'}}>
-                <ProductImage product={p} emojiSize={40}/>
-                {p.review_count>0 && <div style={{position:'absolute',top:6,right:6}}><ScoreBadge value={o} size="sm"/></div>}
+      {/* Trending on Tasted: only once a few products have reviews */}
+      {trending.length >= 3 && <>
+        <div className="section-head" style={{marginTop:8}}>
+          <span className="section-title">Trending on Tasted</span>
+        </div>
+        <div style={{display:'flex',gap:12,overflowX:'auto',padding:'0 16px 16px',scrollbarWidth:'none'}}>
+          {trending.map(p=>{
+            const o = Number(p.score) || avg(p.avg_taste||0,p.avg_value||0,p.avg_quality||0);
+            return (
+              <div key={p.id} className="card" style={{width:148,flexShrink:0,cursor:'pointer'}} onClick={()=>onProduct(p)}>
+                <div style={{height:110,background:'#fff',position:'relative'}}>
+                  <ProductImage product={p} emojiSize={40}/>
+                  <div style={{position:'absolute',top:6,right:6}}><ScoreBadge value={o} size="sm"/></div>
+                </div>
+                <div style={{padding:10}}>
+                  <div style={{fontSize:13,fontWeight:700,lineHeight:1.3,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>{p.name}</div>
+                  <div style={{fontSize:11,color:'var(--muted)',marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.brand}</div>
+                </div>
               </div>
-              <div style={{padding:10}}>
-                <div style={{fontSize:13,fontWeight:700,lineHeight:1.3,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>{p.name}</div>
-                <div style={{fontSize:11,color:'var(--muted)',marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.brand}</div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      </>}
 
       {/* Browse aisles */}
-      <div className="section-head">
+      <div className="section-head" style={{marginTop:8}}>
         <span className="section-title">Browse aisles</span>
       </div>
       <div className="aisle-grid">
         {CATEGORIES.filter(c=>c.name!=='Other').slice(0,12).map(c=>(
           <button key={c.name} className="aisle" onClick={()=>onBrowse?.(c.name)}>
-            <span>{c.emoji}</span><span>{c.name}</span>
+            <CategoryIcon category={c.name} size={44}/><span>{c.name}</span>
           </button>
         ))}
       </div>
-
-      {/* Recent reviews */}
-      <div className="section-head" style={{marginTop:8}}>
-        <span className="section-title">Latest reviews</span>
+      <div style={{padding:'0 16px 4px'}}>
+        <button className="link-btn" onClick={()=>onBrowse?.('')}>See all aisles and products →</button>
       </div>
 
+      {/* Popular in the UK */}
+      <div className="section-head" style={{marginTop:12}}>
+        <span className="section-title">Popular in the UK</span>
+      </div>
       {loading ? (
         [1,2,3].map(i=><SkeletonProductCard key={i}/>)
-      ) : feed.length === 0 ? (
-        <div style={{textAlign:'center',padding:'40px 24px',color:'var(--muted)'}}>
-          <div style={{fontSize:48,marginBottom:12}}>🍽️</div>
-          <div style={{fontWeight:600,marginBottom:4}}>No reviews yet</div>
-          <div style={{fontSize:14}}>Scan something from your cupboard and be the first.</div>
+      ) : popular.length === 0 ? (
+        <div className="empty">
+          <CategoryIcon category="Other" size={64}/>
+          <div style={{fontWeight:700,margin:'12px 0 4px'}}>Nothing here yet</div>
+          <div style={{fontSize:14}}>Scan something from your cupboard and be the first to review it.</div>
         </div>
       ) : (
-        feed.map(item => (
-          <ProductCard key={item.id} product={item.product}
-            reviewer={item.is_anonymous ? null : { display_name: item.display_name || item.users?.display_name || 'Someone', initials: item.initials }}
-            onClick={onProduct}/>
-        ))
+        popular.map(p => <ProductCard key={p.id} product={p} onClick={onProduct}/>)
       )}
     </div>
   );
@@ -903,63 +908,119 @@ function HomeScreen({ onProduct, onBrowse }) {
 // ══════════════════════════════════════════════════════════════
 // SEARCH SCREEN
 // ══════════════════════════════════════════════════════════════
+// Results are cached per (query, store, aisle, page) for the session, so going back to
+// something you already searched is instant.
+const SEARCH_PAGE = 30;
+const searchCache = new Map();
+
+async function fetchSearchPage(query, sup, cat, page) {
+  const key = `${query}|${sup}|${cat}|${page}`;
+  if (searchCache.has(key)) return searchCache.get(key);
+  let rows;
+  if (IS_DEMO) {
+    let r = MOCK_PRODUCTS;
+    if (query) r = r.filter(p => `${p.name} ${p.brand}`.toLowerCase().includes(query.toLowerCase()));
+    if (sup)   r = r.filter(p => p.supermarket === sup);
+    if (cat)   r = r.filter(p => p.category === cat);
+    rows = r.slice(page * SEARCH_PAGE, (page + 1) * SEARCH_PAGE);
+  } else {
+    // Straight to Supabase (search_products() uses a trigram index, ~1ms in the database),
+    // so search works even when the API is down.
+    const { data, error } = await Promise.race([
+      supabase.rpc('search_products', {
+        q: query, p_store: sup || '', p_category: cat || '',
+        p_limit: SEARCH_PAGE, p_offset: page * SEARCH_PAGE,
+      }),
+      new Promise((_, r) => setTimeout(() => r(new Error('timeout')), 8000)),
+    ]);
+    if (error) throw error;
+    rows = data || [];
+  }
+  searchCache.set(key, rows);
+  return rows;
+}
+
 function SearchScreen({ onProduct, initialCategory = '' }) {
   const [q, setQ] = useState('');
   const [supermarket, setSupermarket] = useState('');
   const [category, setCategory] = useState(initialCategory);
-  const [results, setResults] = useState(IS_DEMO ? MOCK_PRODUCTS : []);
-  const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState([]);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const [loading, setLoading] = useState(true);      // first page of a new search
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const reqId = useRef(0);                           // ignore answers to searches that are out of date
   const debounce = useRef(null);
+  const sentinel = useRef(null);
 
-  const search = useCallback(async (query, sup, cat) => {
-    setLoading(true);
-    if (IS_DEMO) {
-      let r = MOCK_PRODUCTS;
-      if (query) r = r.filter(p => `${p.name} ${p.brand}`.toLowerCase().includes(query.toLowerCase()));
-      if (sup)   r = r.filter(p => p.supermarket === sup);
-      if (cat)   r = r.filter(p => p.category === cat);
-      setResults(r);
-      setLoading(false);
-      return;
-    }
+  const runSearch = useCallback(async (query, sup, cat) => {
+    const id = ++reqId.current;
+    const cq = cleanSearch(query);
+    setLoading(true); setFailed(false);
     try {
-      // Search goes straight to Supabase (same search_products() function the API uses),
-      // so it keeps working even when the API is down.
-      const { data, error } = await Promise.race([
-        supabase.rpc('search_products', {
-          q: cleanSearch(query), p_store: sup||'', p_category: cat||'', p_limit: 40,
-        }),
-        new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')), 8000)),
-      ]);
-      if (error) throw error;
-      setResults(data || []);
+      const rows = await fetchSearchPage(cq, sup, cat, 0);
+      if (id !== reqId.current) return;
+      setResults(rows); setPage(0); setHasMore(rows.length === SEARCH_PAGE);
     } catch {
-      setResults([]);
+      if (id !== reqId.current) return;
+      setFailed(true); setHasMore(false);
     } finally {
-      setLoading(false);
+      if (id === reqId.current) setLoading(false);
     }
   }, []);
 
-  useEffect(()=>{ if (initialCategory) search('', '', initialCategory); }, [initialCategory, search]);
+  // Show a full list straight away (the aisle, or everything) so the screen is never empty.
+  useEffect(()=>{ runSearch('', '', initialCategory); }, [initialCategory, runSearch]);
+
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || !hasMore || failed) return;
+    const id = reqId.current;
+    setLoadingMore(true);
+    try {
+      const rows = await fetchSearchPage(cleanSearch(q), supermarket, category, page + 1);
+      if (id !== reqId.current) return;
+      setResults(prev => [...prev, ...rows.filter(r => !prev.some(p => p.id === r.id))]);
+      setPage(page + 1); setHasMore(rows.length === SEARCH_PAGE);
+    } catch {
+      if (id === reqId.current) setHasMore(false);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loading, loadingMore, hasMore, failed, q, supermarket, category, page]);
+
+  // Load the next page when the bottom of the list scrolls into view.
+  useEffect(()=>{
+    const el = sentinel.current;
+    if (!el || !('IntersectionObserver' in window)) return;
+    const io = new IntersectionObserver(entries => { if (entries[0].isIntersecting) loadMore(); }, { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [loadMore]);
 
   function handleQ(v) {
     setQ(v);
     clearTimeout(debounce.current);
-    debounce.current = setTimeout(()=>search(v,supermarket,category),400);
+    debounce.current = setTimeout(()=>runSearch(v, supermarket, category), 150);
   }
 
   function handleFilter(sup, cat) {
+    clearTimeout(debounce.current);
     setSupermarket(sup); setCategory(cat);
-    search(q, sup, cat);
+    runSearch(q, sup, cat);
   }
+
+  const heading = q ? `Results for “${q.trim()}”` : category ? category : 'All products';
 
   return (
     <div className="screen">
-      <div style={{background:'var(--surface)',padding:'16px',position:'sticky',top:0,zIndex:10,borderBottom:'1px solid var(--border)'}}>
+      <div className="screen-head">
         <h2 style={{fontSize:22,fontWeight:800,marginBottom:12}}>Search</h2>
         <div className="search-wrap">
           <SearchIco/>
-          <input placeholder="Product name or brand…" value={q} onChange={e=>handleQ(e.target.value)}/>
+          <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off"
+            placeholder="Product name or brand…" value={q} onChange={e=>handleQ(e.target.value)}/>
+          {q && <button className="search-clear" aria-label="Clear search" onClick={()=>handleQ('')}>×</button>}
         </div>
         <div className="chip-row" style={{marginTop:10}}>
           <button className={`chip${!supermarket&&!category?' active':''}`} onClick={()=>handleFilter('','')}>All</button>
@@ -970,24 +1031,37 @@ function SearchScreen({ onProduct, initialCategory = '' }) {
         </div>
         <div className="chip-row">
           {CATEGORIES.map(c=>(
-            <button key={c.name} className={`chip${category===c.name?' active':''}`}
-              onClick={()=>handleFilter(supermarket,category===c.name?'':c.name)}>{c.emoji} {c.name}</button>
+            <button key={c.name} className={`chip chip-icon${category===c.name?' active':''}`}
+              onClick={()=>handleFilter(supermarket,category===c.name?'':c.name)}>
+              <CategoryIcon category={c.name} size={20}/> {c.name}
+            </button>
           ))}
         </div>
       </div>
 
-      <div style={{padding:'8px 0'}}>
-        {loading ? [1,2,3].map(i=><SkeletonProductCard key={i}/>) : (
+      <div className="list-head">
+        <span>{heading}</span>
+        {loading && results.length>0 && <span className="mini-spinner" aria-label="Loading"/>}
+      </div>
+
+      <div style={{padding:'0 0 8px',opacity:loading&&results.length>0?.55:1,transition:'opacity .15s'}}>
+        {loading && results.length===0 ? [1,2,3,4].map(i=><SkeletonProductCard key={i}/>) : (
           results.length===0 ? (
-            <div style={{textAlign:'center',padding:'48px 24px',color:'var(--muted)'}}>
-              <div style={{fontSize:48,marginBottom:12}}>🔍</div>
-              <div style={{fontWeight:600,marginBottom:4}}>{q||category||supermarket ? 'No results found' : 'Search thousands of UK products'}</div>
-              <div style={{fontSize:14}}>{supermarket && !q
-                ? `Nobody has reviewed anything from ${supermarket} yet. Clear the store filter to see everything.`
-                : 'Try a brand or product name, or scan the barcode.'}</div>
+            <div className="empty">
+              <CategoryIcon category={category||'Other'} size={64}/>
+              <div style={{fontWeight:700,margin:'12px 0 4px'}}>{failed ? 'Search is having a moment' : 'No results found'}</div>
+              <div style={{fontSize:14}}>{failed
+                ? 'Check your connection and try again.'
+                : supermarket && !q
+                  ? `Nobody has tagged anything from ${supermarket} yet. Clear the store filter to see everything.`
+                  : 'Try a brand or product name, or scan the barcode.'}</div>
+              {failed && <button className="btn btn-secondary" style={{marginTop:16}} onClick={()=>runSearch(q,supermarket,category)}>Try again</button>}
             </div>
           ) : results.map(p=><ProductCard key={p.id} product={p} onClick={onProduct}/>)
         )}
+        <div ref={sentinel} style={{height:1}}/>
+        {loadingMore && <SkeletonProductCard/>}
+        {!loading && !hasMore && results.length>SEARCH_PAGE && <div className="list-end">That's everything</div>}
       </div>
     </div>
   );
@@ -1095,12 +1169,55 @@ function ScanScreen({ onClose, onProduct }) {
           requestAnimationFrame(tick);
         } else {
           // ── ZXing fallback (iOS Safari, older browsers) ───────────────────
-          const { BrowserMultiFormatReader } = await import('@zxing/browser');
-          const reader = new BrowserMultiFormatReader();
+          // We grab frames ourselves and try each one at 0°, 90°, 180° and 270°,
+          // so the barcode can be sideways or upside down.
+          const [{ BrowserMultiFormatReader }, { DecodeHintType, BarcodeFormat }] = await Promise.all([
+            import('@zxing/browser'), import('@zxing/library'),
+          ]);
+          const hints = new Map();
+          hints.set(DecodeHintType.TRY_HARDER, true);
+          hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+            BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128,
+          ]);
+          const reader = new BrowserMultiFormatReader(hints);
           readerRef.current = { stream, reader };
-          reader.decodeFromStream(stream, videoRef.current, async (result) => {
-            if (!cancelled && result) await handleCode(result.getText());
-          });
+          const frame = document.createElement('canvas');
+          const turned = document.createElement('canvas');
+          // 180° is already covered by TRY_HARDER, so cycle straight, sideways and the two diagonals.
+          const angles = [0, 90, 45, 135];
+          let attempt = 0;
+          const tryFrame = async () => {
+            if (cancelled) return;
+            const v = videoRef.current;
+            if (v && v.videoWidth) {
+              // scale the frame down to ~960px wide: plenty for a barcode, much faster to decode
+              const s = Math.min(1, 960 / v.videoWidth);
+              const w = Math.round(v.videoWidth * s), h = Math.round(v.videoHeight * s);
+              frame.width = w; frame.height = h;
+              frame.getContext('2d').drawImage(v, 0, 0, w, h);
+              const angle = angles[attempt++ % angles.length];
+              let canvas = frame;
+              if (angle) {
+                const rad = angle * Math.PI / 180;
+                const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+                turned.width = Math.round(w * cos + h * sin); turned.height = Math.round(w * sin + h * cos);
+                const ctx = turned.getContext('2d');
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, turned.width, turned.height);
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.translate(turned.width / 2, turned.height / 2);
+                ctx.rotate(rad);
+                ctx.drawImage(frame, -w / 2, -h / 2);
+                canvas = turned;
+              }
+              try {
+                const result = reader.decodeFromCanvas(canvas);
+                if (result) { await handleCode(result.getText()); return; }
+              } catch { /* nothing found at this angle */ }
+            }
+            setTimeout(tryFrame, 60);
+          };
+          tryFrame();
         }
       } catch(e) {
         clearTimeout(hardTimeout);
@@ -1186,7 +1303,7 @@ function ScanScreen({ onClose, onProduct }) {
   // ── Found screen ────────────────────────────────────────────────────────
   if (found) return (
     <div className="scan-overlay" style={{background:'var(--bg)',padding:24}}>
-      <div style={{fontSize:48}}>{categoryEmoji(found.category)}</div>
+      <CategoryIcon category={found.category} size={72}/>
       <div style={{textAlign:'center'}}>
         <h2 style={{fontSize:22,fontWeight:800}}>{found.name}</h2>
         <p style={{color:'var(--muted)',marginTop:4}}>{found.brand}</p>
@@ -1347,7 +1464,7 @@ function ReviewForm({ product, onClose, onSubmitted }) {
       if (error) { showToast('Could not save review — please try again'); setSaving(false); return; }
     }
     setSaving(false);
-    showToast('Review posted! 🎉');
+    showToast('Review posted, thanks!');
     onSubmitted?.({
       ...row, id: `r-${Date.now()}`, created_at: new Date().toISOString(),
       display_name: anon ? 'Anonymous' : (user?.display_name || 'You'),
@@ -1389,8 +1506,8 @@ function ReviewForm({ product, onClose, onSubmitted }) {
           <div>
             <div className="field-label">Would you buy it again?</div>
             <div className="pill-toggle">
-              <button type="button" className={buyAgain===true?'on-yes':''} onClick={()=>setBuyAgain(buyAgain===true?null:true)}>👍 Yes</button>
-              <button type="button" className={buyAgain===false?'on-no':''} onClick={()=>setBuyAgain(buyAgain===false?null:false)}>👎 No</button>
+              <button type="button" className={buyAgain===true?'on-yes':''} onClick={()=>setBuyAgain(buyAgain===true?null:true)}>Yes</button>
+              <button type="button" className={buyAgain===false?'on-no':''} onClick={()=>setBuyAgain(buyAgain===false?null:false)}>No</button>
             </div>
           </div>
 
@@ -1594,16 +1711,16 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
 
   return (
     <div className="modal-backdrop" onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal-sheet" style={{maxHeight:'96vh',paddingLeft:0,paddingRight:0,paddingTop:0}}>
+      <div className="modal-sheet tall" style={{paddingLeft:0,paddingRight:0,paddingTop:0}}>
+        {/* Back button stays pinned to the top while the page scrolls */}
+        <div className="sheet-back">
+          <button onClick={onClose} aria-label="Back"><BackIco/></button>
+        </div>
         {/* Hero */}
         <div style={{position:'relative'}}>
           <div style={{height:220}}>
             <ProductImage product={product} emojiSize={80} className="product-hero"/>
           </div>
-          <button onClick={onClose} style={{position:'absolute',top:16,left:16,background:'rgba(0,0,0,.45)',
-            border:'none',borderRadius:9999,padding:8,color:'#fff',display:'flex'}}>
-            <BackIco/>
-          </button>
         </div>
 
         <div style={{padding:'20px 20px 0'}}>
@@ -1613,7 +1730,7 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
               <h1 style={{fontSize:22,fontWeight:800,lineHeight:1.2}}>{product.name}</h1>
               <p style={{color:'var(--muted)',marginTop:4,fontSize:14}}>{product.brand}</p>
               <div style={{display:'flex',gap:6,marginTop:8,flexWrap:'wrap'}}>
-                {product.category&&<span className="badge" style={{background:'var(--surface2)',color:'var(--muted)'}}>{categoryEmoji(product.category)} {product.category}</span>}
+                {product.category&&<span className="badge" style={{background:'var(--surface2)',color:'var(--muted)'}}><CategoryIcon category={product.category} size={16} plain/> {product.category}</span>}
                 {(product.stores||[]).map(s=><span key={s} className="badge badge-accent">{s}</span>)}
               </div>
             </div>
@@ -1663,7 +1780,7 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
           {(product.ai_summary||aiLoading) && (
             <div style={{background:'var(--accent-light)',borderRadius:12,padding:14,marginBottom:16}}>
               <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:8}}>
-                <span style={{fontSize:16}}>✨</span>
+                
                 <span style={{fontSize:13,fontWeight:700,color:'var(--accent)'}}>AI Summary</span>
                 {aiLoading&&<span style={{fontSize:12,color:'var(--muted)'}}>Generating…</span>}
               </div>
@@ -1688,7 +1805,7 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
           {/* Friends' takes */}
           {friendReviews.length>0&&(
             <>
-              <h3 style={{fontWeight:700,marginBottom:12}}>👥 What your friends think</h3>
+              <h3 style={{fontWeight:700,marginBottom:12}}>What your friends think</h3>
               {friendReviews.map(r=><ReviewCard key={r.id} review={r} compact/>)}
               <div className="divider"/>
             </>
@@ -1710,7 +1827,7 @@ function ProductPage({ product: initialProduct, onClose, onCompare }) {
             </div>
           )) : reviews.length===0 ? (
             <div style={{textAlign:'center',padding:'32px 0',color:'var(--muted)'}}>
-              <div style={{fontSize:40,marginBottom:8}}>🍽️</div>
+              <CategoryIcon category={product.category} size={56} style={{margin:'0 auto 8px'}}/>
               <div style={{fontWeight:600}}>No reviews yet</div>
               <div style={{fontSize:14,marginTop:4}}>Be the first to taste it!</div>
             </div>
@@ -1773,7 +1890,7 @@ function CompareScreen({ focusProduct }) {
 
   return (
     <div className="screen">
-      <div style={{background:'var(--surface)',padding:'16px',position:'sticky',top:0,zIndex:10,borderBottom:'1px solid var(--border)'}}>
+      <div className="screen-head">
         <h2 style={{fontSize:22,fontWeight:800,marginBottom:12}}>Compare</h2>
         <div className="search-wrap">
           <SearchIco/>
@@ -1786,7 +1903,7 @@ function CompareScreen({ focusProduct }) {
               <button key={p.id} onClick={()=>{setSelected(p);setQuery('');}}
                 style={{display:'flex',gap:10,padding:'10px 14px',borderBottom:'1px solid var(--border)',
                   width:'100%',textAlign:'left',background:'none',border:'none',cursor:'pointer',alignItems:'center'}}>
-                <span style={{fontSize:24}}>{categoryEmoji(p.category)}</span>
+                <CategoryIcon category={p.category} size={31}/>
                 <div><div style={{fontWeight:600,fontSize:14}}>{p.name}</div><div style={{fontSize:12,color:'var(--muted)'}}>{p.brand}</div></div>
               </button>
             ))}
@@ -1796,14 +1913,14 @@ function CompareScreen({ focusProduct }) {
 
       {!selected ? (
         <div style={{textAlign:'center',padding:'64px 24px',color:'var(--muted)'}}>
-          <div style={{fontSize:56,marginBottom:16}}>⚖️</div>
+          <div style={{color:'var(--accent)',marginBottom:16,display:'flex',justifyContent:'center',transform:'scale(2.4)',height:56,alignItems:'center'}}><CompareIco/></div>
           <div style={{fontWeight:700,fontSize:18,marginBottom:8}}>Compare products</div>
           <div style={{fontSize:14}}>Search for a product above, or tap Compare on any product page.</div>
         </div>
       ) : (
         <div style={{padding:'16px'}}>
           <div style={{background:'var(--surface)',borderRadius:12,padding:14,marginBottom:16,display:'flex',gap:10,alignItems:'center'}}>
-            <span style={{fontSize:32}}>{categoryEmoji(selected.category)}</span>
+            <CategoryIcon category={selected.category} size={42}/>
             <div>
               <div style={{fontWeight:700}}>{selected.name}</div>
               <div style={{fontSize:13,color:'var(--muted)'}}>{selected.brand} · {selected.supermarket||'Any store'}</div>
@@ -1828,7 +1945,7 @@ function CompareScreen({ focusProduct }) {
             return (
               <div key={p.id} className="card" style={{padding:14,marginBottom:10}}>
                 <div style={{display:'flex',alignItems:'center',gap:10}}>
-                  <span style={{fontSize:28}}>{categoryEmoji(p.category)}</span>
+                  <CategoryIcon category={p.category} size={36}/>
                   <div style={{flex:1}}>
                     <div style={{fontWeight:700,fontSize:14}}>{p.name}</div>
                     <div style={{fontSize:12,color:'var(--muted)'}}>{p.brand} · {p.supermarket}</div>
@@ -1923,7 +2040,7 @@ function ShoppingListScreen() {
 
   return (
     <div className="screen">
-      <div style={{background:'var(--surface)',padding:'16px',position:'sticky',top:0,zIndex:10,borderBottom:'1px solid var(--border)'}}>
+      <div className="screen-head">
         <h2 style={{fontSize:22,fontWeight:800,marginBottom:12}}>Shopping List</h2>
         <div style={{display:'flex',gap:8}}>
           {[['all','All'],['favourites','Favourites'],['recent','Recent']].map(([v,l])=>(
@@ -1959,7 +2076,7 @@ function ShoppingListScreen() {
                       style={{display:'flex',gap:10,padding:'10px 12px',width:'100%',textAlign:'left',
                         background:'none',border:'none',cursor:'pointer',borderBottom:'1px solid var(--border)',
                         alignItems:'center'}}>
-                      <span style={{fontSize:22,flexShrink:0}}>{categoryEmoji(p.category)}</span>
+                      <CategoryIcon category={p.category} size={29}/>
                       <div style={{minWidth:0}}>
                         <div style={{fontWeight:600,fontSize:13,lineHeight:1.3}}>{p.name}</div>
                         <div style={{fontSize:12,color:'var(--muted)'}}>{[p.brand,p.supermarket].filter(Boolean).join(' · ')}</div>
@@ -1989,7 +2106,7 @@ function ShoppingListScreen() {
 
         {visible.length===0 ? (
           <div style={{textAlign:'center',padding:'48px 0',color:'var(--muted)'}}>
-            <div style={{fontSize:48,marginBottom:12}}>🛍️</div>
+            <CategoryIcon category="Other" size={64} style={{margin:'0 auto 12px'}}/>
             <div style={{fontWeight:600,marginBottom:4}}>
               {tab==='favourites' ? 'No favourites yet' : 'Your list is empty'}
             </div>
@@ -2005,7 +2122,7 @@ function ShoppingListScreen() {
                 display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'}}>
               {item.is_checked&&<CheckIco/>}
             </button>
-            <span style={{fontSize:26}}>{categoryEmoji(item.product?.category)}</span>
+            <CategoryIcon category={item.product?.category} size={34}/>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontWeight:600,fontSize:14,textDecoration:item.is_checked?'line-through':'none',
                 color:item.is_checked?'var(--muted)':'var(--text)',lineHeight:1.3}}>
@@ -2062,7 +2179,7 @@ function ProfileScreen({ userId, onClose, onProduct }) {
 
   return (
     <div className="modal-backdrop" onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal-sheet" style={{maxHeight:'96vh'}}>
+      <div className="modal-sheet tall">
         <div className="modal-handle"/>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:20}}>
           <h2 style={{fontSize:20,fontWeight:800}}>{isOwnProfile?'My Profile':'Profile'}</h2>
@@ -2156,7 +2273,7 @@ function ProfileScreen({ userId, onClose, onProduct }) {
                       style={{aspectRatio:'1',background:'var(--surface2)',borderRadius:10,
                         display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',
                         border:'none',cursor:'pointer',gap:4,padding:8}}>
-                      <span style={{fontSize:28}}>{categoryEmoji(p.category)}</span>
+                      <CategoryIcon category={p.category} size={36}/>
                       <span style={{fontSize:11,textAlign:'center',lineHeight:1.2,color:'var(--text)',fontWeight:500}}>
                         {p.name.split(' ').slice(0,3).join(' ')}
                       </span>
@@ -2258,20 +2375,23 @@ export default function App() {
     // from local storage — no network call needed on startup.
     // IMPORTANT: clear authLoading immediately so the spinner never gets stuck.
     // Profile fetch from DB happens in the background after loading screen is gone.
-    const { data:{ subscription } } = supabase.auth.onAuthStateChange(async (event, session)=>{
+    // NOTE: this callback must not await other Supabase calls. supabase-js holds its auth lock
+    // while it runs, so awaiting a query here deadlocks every later request (searches spin
+    // forever after a token refresh). The profile fetch is pushed out with setTimeout instead.
+    const { data:{ subscription } } = supabase.auth.onAuthStateChange((event, session)=>{
       clearTimeout(timeout);
       if(session?.user){
         // Show the app immediately using the auth session data
         setUser(prev => prev ?? { ...session.user });
         setAuthLoading(false);
-        // Fetch full profile in the background (DB may be slow on free tier)
-        try {
-          const { data } = await supabase.from('users').select('*').eq('id',session.user.id).single();
-          if(data) setUser({ ...data });
-          else setUser(u => ({ ...u, isNew:true }));
-        } catch {
-          setUser(u => ({ ...u, isNew:true }));
-        }
+        if (event === 'TOKEN_REFRESHED') return;   // same user, nothing to re-fetch
+        const uid = session.user.id;
+        setTimeout(()=>{
+          supabase.from('users').select('*').eq('id',uid).maybeSingle().then(({ data })=>{
+            if(data) setUser({ ...data });
+            else setUser(u => ({ ...u, isNew:true }));
+          }, ()=>{});
+        }, 0);
       } else {
         setUser(null);
         setAuthLoading(false);
@@ -2319,8 +2439,8 @@ export default function App() {
     return (
       <>
         <StyleInjector/>
-        <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:16}}>
-          <div style={{fontSize:40}}>🛒</div>
+        <div style={{minHeight:'100dvh',display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:16}}>
+          <CategoryIcon category="Other" size={56}/>
           <div className="skeleton" style={{width:120,height:12,borderRadius:6}}/>
         </div>
       </>
