@@ -10,11 +10,18 @@ const fastify = Fastify({ logger: true });
 const allowedOrigins = (process.env.FRONTEND_URL || '')
   .split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
 
+// An entry may contain * as a wildcard, e.g. https://tasted-*.vercel.app for preview deploys.
+function originMatches(pattern, origin) {
+  if (!pattern.includes('*')) return pattern === origin;
+  const re = new RegExp('^' + pattern.split('*').map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9-]+') + '$', 'i');
+  return re.test(origin);
+}
+
 await fastify.register(cors, {
   origin: (origin, cb) => {
     if (!origin) return cb(null, true); // curl, health checks
     if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return cb(null, true);
-    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return cb(null, true);
+    if (allowedOrigins.length === 0 || allowedOrigins.some(a => originMatches(a, origin))) return cb(null, true);
     cb(null, false);
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -37,6 +44,17 @@ const supabase = createClient(
 const cleanSearch = (q) => String(q || '').replace(/[,()*%\\:"]/g, ' ').replace(/\s+/g, ' ').trim();
 
 const FREE_SCAN_LIMIT = 10;
+
+// Taste-profile sliders: keep only known-shaped keys with integer values -2..2.
+function cleanAttributes(a) {
+  const out = {};
+  if (a && typeof a === 'object') {
+    for (const [k, v] of Object.entries(a)) {
+      if (/^[a-z_]{1,24}$/.test(k) && Number.isInteger(v) && v >= -2 && v <= 2) out[k] = v;
+    }
+  }
+  return out;
+}
 
 // ── Health ────────────────────────────────────────────────────────────────────
 fastify.get('/',       async () => ({ status: 'ok' }));
@@ -89,13 +107,11 @@ fastify.get('/product/:barcode', async (req, reply) => {
 fastify.get('/search', async (req) => {
   const { supermarket = '', category = '' } = req.query;
   const q = cleanSearch(req.query.q);
-  let qb = supabase
-    .from('products')
-    .select('id,barcode,name,brand,category,supermarket,image_url,ai_summary,avg_taste,avg_value,avg_quality,review_count');
-  if (q)           qb = qb.or(`name.ilike.%${q}%,brand.ilike.%${q}%`);
-  if (supermarket) qb = qb.eq('supermarket', supermarket);
-  if (category)    qb = qb.eq('category', category);
-  const { data } = await qb.order('review_count', { ascending: false }).limit(30);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
+  const { data, error } = await supabase.rpc('search_products', {
+    q, p_store: supermarket, p_category: category, p_limit: limit,
+  });
+  if (error) fastify.log.error(error, 'search failed');
   return { results: data || [] };
 });
 
@@ -122,7 +138,8 @@ fastify.get('/trending', async () => {
 
 // ── Post a review ─────────────────────────────────────────────────────────────
 fastify.post('/review', async (req, reply) => {
-  const { productId, userId, tasteRating, valueRating, qualityRating, text, isAnonymous } = req.body || {};
+  const { productId, userId, tasteRating, valueRating, qualityRating, text, isAnonymous,
+          attributes, wouldBuyAgain, store, pricePaid, tags } = req.body || {};
   if (!productId || !tasteRating || !valueRating || !qualityRating) {
     return reply.code(400).send({ error: 'Missing required fields' });
   }
@@ -134,6 +151,11 @@ fastify.post('/review', async (req, reply) => {
     quality_rating: qualityRating,
     text:           text || '',
     is_anonymous:   isAnonymous || false,
+    attributes:     cleanAttributes(attributes),
+    would_buy_again: typeof wouldBuyAgain === 'boolean' ? wouldBuyAgain : null,
+    store:          typeof store === 'string' && store.trim() ? store.trim().slice(0, 40) : null,
+    price_paid:     Number.isFinite(Number(pricePaid)) && pricePaid !== null && pricePaid !== '' ? Math.max(0, Number(pricePaid)) : null,
+    tags:           Array.isArray(tags) ? tags.filter(t => typeof t === 'string').slice(0, 10).map(t => t.slice(0, 40)) : [],
   });
   if (error) {
     fastify.log.error(error, 'review insert failed');
