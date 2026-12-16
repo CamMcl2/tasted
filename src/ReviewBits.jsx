@@ -146,8 +146,7 @@ export const REVIEW_CSS = `
 .pill-toggle button.on-no{background:#fdecec;border-color:var(--danger);color:var(--danger)}
 .field-label{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em}
 .aisle-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 16px 8px}
-.aisle{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);font-size:11px;font-weight:600;color:var(--text);text-align:center;line-height:1.2}
-.aisle span:first-child{font-size:24px}
+.aisle{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px 10px;border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);font-size:11px;font-weight:600;color:var(--text);text-align:center;line-height:1.2}
 .stat-row{display:flex;gap:8px;margin-bottom:16px}
 .stat{flex:1;background:var(--surface2);border-radius:var(--radius);padding:10px 12px}
 .stat b{display:block;font-size:18px}
