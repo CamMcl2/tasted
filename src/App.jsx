@@ -688,6 +688,36 @@ function ReviewCard({ review, compact=false }) {
 // ══════════════════════════════════════════════════════════════
 // AUTH SCREEN
 // ══════════════════════════════════════════════════════════════
+// Cloudflare Turnstile bot check on sign-up / sign-in. Off until VITE_TURNSTILE_SITE_KEY is set
+// (and CAPTCHA protection is switched on in Supabase Auth with the matching secret).
+const TURNSTILE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+function useTurnstile(containerRef) {
+  const [token, setToken] = useState('');
+  const widgetId = useRef(null);
+  useEffect(() => {
+    if (!TURNSTILE_KEY || !containerRef.current) return;
+    let cancelled = false;
+    const render = () => {
+      if (cancelled || !window.turnstile || widgetId.current != null) return;
+      widgetId.current = window.turnstile.render(containerRef.current, {
+        sitekey: TURNSTILE_KEY, theme: 'light', size: 'flexible',
+        callback: t => setToken(t), 'expired-callback': () => setToken(''), 'error-callback': () => setToken(''),
+      });
+    };
+    if (window.turnstile) render();
+    else if (!document.getElementById('cf-turnstile')) {
+      const sc = document.createElement('script');
+      sc.id = 'cf-turnstile'; sc.async = true; sc.onload = render;
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      document.head.appendChild(sc);
+    } else document.getElementById('cf-turnstile').addEventListener('load', render);
+    return () => { cancelled = true; if (widgetId.current != null && window.turnstile) window.turnstile.remove(widgetId.current); widgetId.current = null; };
+  }, [containerRef]);
+  // Each token works once, so get a fresh one after every attempt.
+  const reset = () => { setToken(''); if (widgetId.current != null && window.turnstile) window.turnstile.reset(widgetId.current); };
+  return { enabled: !!TURNSTILE_KEY, token, reset };
+}
+
 function AuthScreen() {
   const [mode, setMode] = useState('login'); // login | signup
   const [email, setEmail] = useState('');
@@ -696,9 +726,12 @@ function AuthScreen() {
   const [error, setError] = useState('');
   const { setUser } = useContext(AuthCtx);
   const { showToast } = useContext(ToastCtx);
+  const captchaRef = useRef(null);
+  const captcha = useTurnstile(captchaRef);
 
   async function handleEmailAuth(e) {
     e.preventDefault();
+    if (captcha.enabled && !captcha.token) { setError('Please complete the check below first.'); return; }
     setLoading(true); setError('');
     // Timeout promise — give up after 25 seconds (Supabase free tier can be slow to wake up)
     const timeout = new Promise((_,reject) =>
@@ -712,14 +745,18 @@ function AuthScreen() {
       }
       if (mode === 'signup') {
         const { error } = await Promise.race([
-          supabase.auth.signUp({ email, password }),
+          supabase.auth.signUp({ email, password, options: {
+            emailRedirectTo: window.location.origin,
+            ...(captcha.token ? { captchaToken: captcha.token } : {}),
+          } }),
           timeout,
         ]);
         if (error) throw error;
         showToast('Account created! You can now sign in.');
       } else {
         const { data, error } = await Promise.race([
-          supabase.auth.signInWithPassword({ email, password }),
+          supabase.auth.signInWithPassword({ email, password,
+            ...(captcha.token ? { options: { captchaToken: captcha.token } } : {}) }),
           timeout,
         ]);
         if (error) throw error;
@@ -728,12 +765,24 @@ function AuthScreen() {
       }
     } catch(err) {
       setError(err.message || 'Something went wrong. Please try again.');
-    } finally { setLoading(false); }
+    } finally { setLoading(false); captcha.reset(); }
   }
 
   async function handleGoogle() {
     if (IS_DEMO) { setUser({ ...MOCK_USERS[0] }); showToast('Signed in (demo mode)'); return; }
-    await supabase.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: window.location.origin } });
+    setError('');
+    // If Google isn't switched on in Supabase, the redirect lands on a raw error page,
+    // so check the public auth settings first and explain instead.
+    try {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } });
+      const settings = await res.json();
+      if (settings?.external && !settings.external.google) {
+        setError('Google sign-in isn\'t available yet. Please use email for now.');
+        return;
+      }
+    } catch { /* fall through and try anyway */ }
+    const { error } = await supabase.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: window.location.origin } });
+    if (error) setError(error.message);
   }
 
   return (
@@ -759,6 +808,7 @@ function AuthScreen() {
         <form onSubmit={handleEmailAuth} style={{display:'flex',flexDirection:'column',gap:12}}>
           <input type="email" placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)} required/>
           <input type="password" placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={6}/>
+          {captcha.enabled && <div ref={captchaRef} style={{minHeight:65}}/>}
           {error && <p style={{fontSize:13,color:'var(--danger)',padding:'8px 12px',background:'#fef2f2',borderRadius:8}}>{error}</p>}
           <button type="submit" className="btn btn-primary btn-full" style={{height:48}} disabled={loading}>
             {loading ? 'Please wait…' : mode==='login' ? 'Sign in' : 'Create account'}
@@ -1527,7 +1577,7 @@ function ReviewForm({ product, onClose, onSubmitted }) {
     };
     if (!IS_DEMO) {
       const { error } = await supabase.from('reviews').insert(row);
-      if (error) { showToast('Could not save review — please try again'); setSaving(false); return; }
+      if (error) { showToast(error.code==='P0001' ? error.message : 'Could not save review — please try again'); setSaving(false); return; }
     }
     setSaving(false);
     showToast('Review posted, thanks!');
