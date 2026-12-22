@@ -61,8 +61,9 @@ export function useNavigation() {
     };
     const goTab = (tab, params = {}) => {
       const now = current.current;
-      // Home is the way out: other tabs sit one step above it.
-      commit({ tab, params, layers: [] }, now.tab === 'home' || now.layers.length ? 'push' : 'replace');
+      // Home is the way out: other tabs sit one step above it. The scanner counts as a tab here.
+      const sideways = now.layers.length ? now.layers.length === 1 && now.layers[0].type === 'scan' : now.tab !== 'home';
+      commit({ tab, params, layers: [] }, sideways ? 'replace' : 'push');
     };
     return {
       view, open, replaceTop, close, goTab,

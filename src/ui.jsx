@@ -16,11 +16,7 @@ export const HomeIco    = ({a}) => <Icon fill={a?'currentColor':'none'} d="M3 9l
 export const SearchIco  = () => <Icon d={['M11 11m-8 0a8 8 0 1016 0 8 8 0 00-16 0','M21 21l-4.35-4.35']}/>;
 export const CompareIco = () => <Icon d={['M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4','M19 3h-4a2 2 0 00-2 2v14a2 2 0 002 2h4a2 2 0 002-2V5a2 2 0 00-2-2z']}/>;
 export const ListIco    = ({a}) => <Icon fill={a?'currentColor':'none'} d={['M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2','M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2','M9 12h6M9 16h4']}/>;
-export const BarcodeIco = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round">
-    <path d="M3 5v14M6 5v14M9.5 5v14M13 5v14M16 5v14M19 5v14M21 5v4M21 15v4M1 5v4M1 15v4"/>
-  </svg>
-);
+export const ScanIco    = () => <Icon d={['M3 8V6a3 3 0 013-3h2','M16 3h2a3 3 0 013 3v2','M21 16v2a3 3 0 01-3 3h-2','M8 21H6a3 3 0 01-3-3v-2','M7.5 8v8','M10.5 8v8','M13.5 8v8','M16.5 8v8']}/>;
 export const BackIco    = () => <Icon d="M19 12H5M12 5l-7 7 7 7"/>;
 export const PlusIco    = () => <Icon d="M12 5v14M5 12h14"/>;
 export const CheckIco   = () => <Icon d="M20 6L9 17l-5-5"/>;
@@ -265,7 +261,7 @@ export function SheetHead({ title, onClose, children }) {
   </>);
 }
 
-export function Overlay({ label, onClose, z = 200, style, children }) {
+export function Overlay({ label, onClose, z = 200, modal = true, style, children }) {
   const dialog = useDialog(onClose);
-  return <div {...dialog} aria-label={label} className="scan-overlay" style={{ zIndex: z, ...style }}>{children}</div>;
+  return <div {...dialog} aria-modal={modal} aria-label={label} className="scan-overlay" style={{ zIndex: z, ...style }}>{children}</div>;
 }
