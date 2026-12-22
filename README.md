@@ -32,6 +32,10 @@ npm run dev
 - **Snapshots** of everything people wrote are kept for 14 days in `backup.snapshots`, taken nightly.
 - To undo the aisle and clean-up changes in migration 015, see the notes at the top of that file.
 
+## Privacy policy
+
+`src/screens/Privacy.jsx`, shown at `/privacy`. It describes what the app stores, so update it whenever that changes.
+
 ## Licences
 
 Product data is from [Open Food Facts](https://world.openfoodfacts.org) under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), and product photos are CC BY-SA. The credits in the app must stay. The ODbL also means that if the app is public, our adapted product data has to be available under the same licence.

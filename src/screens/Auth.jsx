@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CategoryIcon } from '../CategoryIcon.jsx';
 import { supabase, SUPABASE_KEY, SUPABASE_URL, friendlyError, run } from '../lib/supabase.js';
-import { useAuth, useToast } from '../contexts.js';
+import { useAuth, useNav, useToast } from '../contexts.js';
 import { Sheet, SheetHead } from '../ui.jsx';
 
 const MIN_PASSWORD = 8;
@@ -71,6 +71,7 @@ function PasswordInput({ isNew, ...props }) {
 
 // The sign-in sheet. People can browse without it; it opens when something needs an account.
 export function AuthSheet({ reason, onClose, z }) {
+  const nav = useNav();
   const [mode, setMode] = useState('login');     // login | signup | forgot | sent
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -140,6 +141,7 @@ export function AuthSheet({ reason, onClose, z }) {
             <span>{mode === 'login' ? 'New to Tasted? ' : 'Already have an account? '}
               <button className="text-link" onClick={() => go(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button>
             </span>
+            <span>See what we keep and why in our <button className="text-link" onClick={() => nav.open({ type: 'privacy' })}>privacy policy</button>.</span>
           </div>
         </>}
       </div>
