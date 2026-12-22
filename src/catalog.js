@@ -1,6 +1,6 @@
 // ══════════════════════════════════════════════════════════════
 // Product catalogue config: categories, review sliders, tags.
-// Category names must match tasted_category() in migrations/005.
+// Category names must match tasted_category() in migrations/008.
 // ══════════════════════════════════════════════════════════════
 
 export const SUPERMARKETS = [
@@ -9,36 +9,27 @@ export const SUPERMARKETS = [
 ];
 
 export const CATEGORIES = [
-  { name: 'Fruit & Veg',          emoji: '🥦' },
-  { name: 'Meat & Poultry',       emoji: '🍗' },
-  { name: 'Fish & Seafood',       emoji: '🐟' },
-  { name: 'Dairy & Eggs',         emoji: '🥛' },
-  { name: 'Cheese',               emoji: '🧀' },
-  { name: 'Bakery',               emoji: '🍞' },
-  { name: 'Breakfast & Cereal',   emoji: '🥣' },
-  { name: 'Ready Meals',          emoji: '🍱' },
-  { name: 'Pasta, Rice & Grains', emoji: '🍝' },
-  { name: 'Snacks & Crisps',      emoji: '🥨' },
-  { name: 'Biscuits & Cakes',     emoji: '🍪' },
-  { name: 'Chocolate & Sweets',   emoji: '🍫' },
-  { name: 'Drinks',               emoji: '🥤' },
-  { name: 'Alcohol',              emoji: '🍷' },
-  { name: 'Frozen',               emoji: '🧊' },
-  { name: 'Sauces & Condiments',  emoji: '🥫' },
-  { name: 'Spreads & Preserves',  emoji: '🍯' },
-  { name: 'Tins & Jars',          emoji: '🫙' },
-  { name: 'Plant-based',          emoji: '🌱' },
-  { name: 'Other',                emoji: '🛒' },
+  { name: 'Fruit & Veg' },
+  { name: 'Meat & Poultry' },
+  { name: 'Fish & Seafood' },
+  { name: 'Dairy & Eggs' },
+  { name: 'Cheese' },
+  { name: 'Bakery' },
+  { name: 'Breakfast & Cereal' },
+  { name: 'Ready Meals' },
+  { name: 'Pasta, Rice & Grains' },
+  { name: 'Snacks & Crisps' },
+  { name: 'Biscuits & Cakes' },
+  { name: 'Chocolate & Sweets' },
+  { name: 'Drinks' },
+  { name: 'Alcohol' },
+  { name: 'Frozen' },
+  { name: 'Sauces & Condiments' },
+  { name: 'Spreads & Preserves' },
+  { name: 'Tins & Jars' },
+  { name: 'Plant-based' },
+  { name: 'Other' },
 ];
-
-const LEGACY_EMOJI = {
-  Dairy: '🥛', Meat: '🍗', Fish: '🐟', Snacks: '🥨', Biscuits: '🍪', Spreads: '🍯',
-  Eggs: '🥚', Vegetarian: '🌱', Condiments: '🥫', Beverages: '🥤',
-};
-
-export function categoryEmoji(cat) {
-  return CATEGORIES.find(c => c.name === cat)?.emoji || LEGACY_EMOJI[cat] || '🛒';
-}
 
 // ── Taste-profile sliders ────────────────────────────────────
 // "Just about right" (JAR) scale, the standard in consumer food testing:

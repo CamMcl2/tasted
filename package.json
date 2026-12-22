@@ -7,8 +7,7 @@
     "dev": "node scripts/copy-ocr.mjs && vite",
     "build": "node scripts/copy-ocr.mjs && vite build",
     "preview": "vite preview",
-    "dev:api": "npm --prefix api run dev",
-    "seed": "node --env-file=api/.env seed-products.js"
+    "test": "node --test \"tests/unit/*.test.js\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",
@@ -20,8 +19,8 @@
   },
   "devDependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
-    "@vitejs/plugin-react": "^4.2.0",
-    "vite": "^5.0.0"
+    "@vitejs/plugin-react": "^6.4.0",
+    "vite": "^8.4.5"
   },
   "engines": {
     "node": ">=22"
