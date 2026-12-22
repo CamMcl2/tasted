@@ -1,4 +1,4 @@
-import { supabase, SUPABASE_URL } from './supabase.js';
+import { run, supabase, SUPABASE_URL } from './supabase.js';
 
 const BUCKET = 'review-photos';
 export const photoUrl = name => `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${name}`;
@@ -23,3 +23,14 @@ export async function uploadPhoto(file) {
 }
 
 export const removePhoto = name => supabase.storage.from(BUCKET).remove([name]).then(() => {}, () => {});
+
+// Every photo this account has uploaded, including any added to a review that was never posted.
+export async function removeAllMyPhotos() {
+  const bucket = supabase.storage.from(BUCKET);
+  for (;;) {
+    const files = await run(bucket.list('', { limit: 100 }));     // the rules only list your own
+    if (!files.length) return;
+    const gone = await run(bucket.remove(files.map(f => f.name)));
+    if (!gone.length) throw new Error('photos');                  // never go round for ever
+  }
+}

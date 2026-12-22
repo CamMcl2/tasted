@@ -5,17 +5,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 //   { tab, params, layers } - layers are the sheets and full-screen views stacked over the tab.
 const TABS = ['home', 'search', 'compare', 'list'];
 
-export function fromUrl(search = window.location.search) {
+export function fromUrl(search = window.location.search, path = globalThis.location?.pathname) {
   const q = new URLSearchParams(search);
   const uuid = v => (/^[0-9a-f-]{36}$/i.test(v || '') ? v : null);
   const layers = [];
-  if (uuid(q.get('p'))) layers.push({ type: 'product', id: q.get('p') });
+  if (path === '/privacy') layers.push({ type: 'privacy' });
+  else if (uuid(q.get('p'))) layers.push({ type: 'product', id: q.get('p') });
   else if (uuid(q.get('u'))) layers.push({ type: 'profile', userId: q.get('u') });
   return { tab: TABS.includes(q.get('tab')) ? q.get('tab') : 'home', params: {}, layers };
 }
 
 export function toUrl({ tab, layers }) {
-  const shareable = [...layers].reverse().find(l => l.type === 'product' || l.type === 'profile');
+  const shareable = [...layers].reverse().find(l => ['product', 'profile', 'privacy'].includes(l.type));
+  if (shareable?.type === 'privacy') return '/privacy';
   if (shareable?.type === 'product') return `/?p=${shareable.id}`;
   if (shareable?.type === 'profile') return `/?u=${shareable.userId}`;
   return tab === 'home' ? '/' : `/?tab=${tab}`;

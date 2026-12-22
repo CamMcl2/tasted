@@ -17,7 +17,7 @@ const later = {
   compare: () => import('./screens/Compare.jsx'), list: () => import('./screens/ShoppingList.jsx'),
   scan: () => import('./screens/Scan.jsx'), receipt: () => import('./screens/ReceiptScan.jsx'),
   review: () => import('./screens/ReviewForm.jsx'), profile: () => import('./screens/Profile.jsx'),
-  report: () => import('./screens/Report.jsx'), auth: () => import('./screens/Auth.jsx'),
+  report: () => import('./screens/Report.jsx'), privacy: () => import('./screens/Privacy.jsx'), auth: () => import('./screens/Auth.jsx'),
 };
 const named = name => lazy(() => later.auth().then(m => ({ default: m[name] })));
 const NameScreen = named('NameScreen');
@@ -27,7 +27,7 @@ const NewPasswordSheet = named('NewPasswordSheet');
 const TAB_SCREENS = { home: HomeScreen, search: SearchScreen, compare: lazy(later.compare), list: lazy(later.list) };
 const LAYERS = {
   product: ProductPage, profile: lazy(later.profile), scan: lazy(later.scan), receipt: lazy(later.receipt),
-  review: lazy(later.review), report: lazy(later.report), auth: named('AuthSheet'),
+  review: lazy(later.review), report: lazy(later.report), privacy: lazy(later.privacy), auth: named('AuthSheet'),
 };
 
 class ErrorBoundary extends Component {

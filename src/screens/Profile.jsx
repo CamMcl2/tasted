@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, run, friendlyError } from '../lib/supabase.js';
 import { reviewsBy } from '../lib/reviews.js';
+import { removeAllMyPhotos } from '../lib/photos.js';
 import { average, initialsOf, timeAgo } from '../lib/format.js';
 import { useAuth, useNav, useToast } from '../contexts.js';
 import { AboutData, Avatar, Empty, ProductImage, SettingsIco, Sheet, SheetHead } from '../ui.jsx';
@@ -78,6 +79,7 @@ export default function ProfileSheet({ userId, reviewsVersion, onClose, z }) {
 
 function Settings({ onDone, onClose }) {
   const { user, setUser, signOut } = useAuth();
+  const nav = useNav();
   const showToast = useToast();
   const [name, setName] = useState(user.display_name || '');
   const [busy, setBusy] = useState(false);
@@ -104,6 +106,7 @@ function Settings({ onDone, onClose }) {
       </form>
       <TwoStep/>
       <AboutData/>
+      <button className="btn btn-secondary btn-full" onClick={() => nav.open({ type: 'privacy' })}>Privacy policy</button>
       <button className="btn btn-secondary btn-full" onClick={() => { onClose(); signOut(); }}>Sign out</button>
       <DeleteAccount/>
     </div>
@@ -186,6 +189,7 @@ function DeleteAccount() {
   async function remove() {
     setBusy(true);
     try {
+      if (reviewsToo) await removeAllMyPhotos();     // needs the account, so it goes first
       await run(supabase.rpc('delete_my_account', { p_delete_reviews: reviewsToo }));
       nav.goTab('home');
       await signOut();

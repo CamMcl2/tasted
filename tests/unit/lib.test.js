@@ -50,6 +50,8 @@ test('links open the right screen, and junk ids are ignored', () => {
   assert.deepEqual(fromUrl(`?p=${id}`).layers, [{ type: 'product', id }]);
   assert.deepEqual(fromUrl('?p=drop table'), { tab: 'home', params: {}, layers: [] });
   assert.equal(fromUrl('?tab=list').tab, 'list');
+  assert.deepEqual(fromUrl('', '/privacy').layers, [{ type: 'privacy' }]);
+  assert.equal(toUrl({ tab: 'home', layers: [{ type: 'profile', userId: id }, { type: 'privacy' }] }), '/privacy');
   assert.equal(toUrl({ tab: 'search', layers: [{ type: 'product', id }, { type: 'review' }] }), `/?p=${id}`);
   assert.equal(toUrl({ tab: 'list', layers: [{ type: 'scan' }] }), '/?tab=list');
 });

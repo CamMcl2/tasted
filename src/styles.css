@@ -214,3 +214,12 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline-width:0;
 .held .dock-lens{scale:1.14 1.2;box-shadow:0 6px 18px rgba(20,35,50,.22),inset 0 0 0 1px var(--glass-edge),inset 0 6px 10px -6px rgba(255,255,255,.8)}
 .sliding .dock-lens,.sliding .dock-lit{transition-duration:.07s,.3s,.2s;transition-timing-function:linear}
 @media (prefers-reduced-transparency:reduce){.dock-bar{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}.over-camera .dock-bar{background:#33363a}}
+.policy{width:100%;max-width:640px;padding:16px 16px calc(40px + env(safe-area-inset-bottom,0px));font-size:15px;line-height:1.6;overflow-wrap:break-word}
+.policy .card{padding:16px}
+.policy h2{font-size:18px;font-weight:800;line-height:1.3;margin:28px 0 8px}
+.policy .card h2{margin-top:0}
+.policy h3{font-size:15px;font-weight:700;margin:16px 0 2px}
+.policy p+p,.policy ul+p{margin-top:10px}
+.policy ul{padding-left:20px}
+.policy li+li{margin-top:6px}
+.policy a{text-decoration:underline}
