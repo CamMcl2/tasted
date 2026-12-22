@@ -115,7 +115,7 @@ FROM moved m WHERE m.id = p.id AND p.category IS DISTINCT FROM m.new;
 -- ── 4. Names ───────────────────────────────────────────────────────────────
 UPDATE products SET name = replace(replace(replace(replace(regexp_replace(name, '&(amp;)+', '&', 'g'), '&quot;', '"'), '&#39;', ''''), '&gt;', '>'), '&lt;', '<')
 WHERE source = 'off' AND name ~ '&(amp|quot|#39|gt|lt);';
-UPDATE products SET name = regexp_replace(regexp_replace(initcap(lower(name)), '([''’])S\M', '\1s', 'g'), '\m(And|Of|With|In|The|For)\M(?!$)', lower('\1'), 'g')
+UPDATE products SET name = regexp_replace(initcap(lower(name)), '([''’])S\M', '\1s', 'g')
 WHERE source = 'off' AND name = upper(name) AND name ~ '[A-Z]{4}';
 UPDATE products SET name = upper(left(name, 1)) || substr(name, 2)
 WHERE source = 'off' AND name ~ '^[a-zà-ÿ]' AND name !~ '^[a-z][A-Z]';
