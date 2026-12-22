@@ -1,60 +1,9 @@
 // Scan a till receipt: read the text on the phone (Tesseract OCR, served from /ocr), pull out the
 // product lines, and match each one to a product so it can be reviewed.
 import { useState, useRef } from 'react';
-
-const STORES = [
-  ['Tesco', /tesco/i], ["Sainsbury's", /sainsbury/i], ['Asda', /\basda\b/i], ['Aldi', /\baldi\b/i],
-  ['Lidl', /\blidl\b/i], ['Morrisons', /morrisons/i], ['Waitrose', /waitrose/i], ['M&S', /marks|m ?& ?s\b/i],
-  ['Co-op', /co-?op/i], ['Iceland', /iceland/i],
-];
-
-// Lines on a receipt that are not products.
-const NOT_ITEMS = /\b(sub ?total|total|balance|to pay|change|cash|card|visa|mastercard|amex|debit|credit|contactless|vat|clubcard|nectar|points|saving|savings|discount|promotion|promo|multibuy|offer|price cut|bag charge|carrier bag|refund|tender|auth|merchant|terminal|receipt|store|tel|www|thank|customer|cashier|items?|qty|aid|pan|seq|ref|reward|coupon|voucher|deposit)\b/i;
-
-// Common till abbreviations, expanded so search has a chance.
-const ABBREV = [
-  [/\bss\b/g, 'semi skimmed'], [/\bsemi skim\b/g, 'semi skimmed'], [/\bskim\b/g, 'skimmed'], [/\bmlk\b/g, 'milk'],
-  [/\bchs\b/g, 'cheese'], [/\bched\b/g, 'cheddar'], [/\bmat\b/g, 'mature'], [/\bchkn\b|\bchick\b/g, 'chicken'],
-  [/\bbrst\b/g, 'breast'], [/\bbnna?s?\b|\bbanana\b/g, 'bananas'], [/\bstrwb\w*\b/g, 'strawberries'], [/\bblub\w*\b/g, 'blueberries'],
-  [/\btoms?\b/g, 'tomatoes'], [/\bpots?\b(?= ?\d|$)/g, 'potatoes'], [/\bwht\b/g, 'white'], [/\bwmeal\b/g, 'wholemeal'],
-  [/\bbrd\b/g, 'bread'], [/\bchoc\b/g, 'chocolate'], [/\bbisc\w*\b/g, 'biscuits'], [/\byog\w*\b/g, 'yoghurt'],
-  [/\bsausg?s?\b/g, 'sausages'], [/\bfrz\b/g, 'frozen'], [/\borg\b/g, 'organic'], [/\bveg\b/g, 'vegetables'],
-  [/\bjce\b/g, 'juice'], [/\bornge?\b/g, 'orange'], [/\bpnt\b/g, 'peanut'], [/\bbttr\b/g, 'butter'],
-];
-
-export function detectStore(text) {
-  const top = text.split('\n').slice(0, 8).join(' ');
-  return (STORES.find(([, rx]) => rx.test(top)) || STORES.find(([, rx]) => rx.test(text)) || [''])[0];
-}
-
-export function parseReceipt(text) {
-  const items = [];
-  for (const raw of text.split('\n')) {
-    const line = raw.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim();
-    // a product line ends in a price like 1.25, £1.25, 1.25 A, 1,25
-    const m = line.match(/^(.*?)[\s£]*(-?\d{1,3}[.,]\d{2})\s*[A-Z*]{0,2}$/);
-    if (!m) continue;
-    let name = m[1];
-    const price = parseFloat(m[2].replace(',', '.'));
-    if (!name || price <= 0 || NOT_ITEMS.test(name)) continue;
-    name = name
-      .replace(/^\d+\s*[x@]\s*/i, '')            // "2 x " / "2 @ "
-      .replace(/\b\d+(\.\d+)?\s*(kg|g|ml|cl|l|ltr|pt|pk|x)\b/gi, ' ')   // sizes: 500G, 4PT, 6PK
-      .replace(/@.*$/, '')                        // "0.51 kg @ £1.20/kg"
-      .replace(/[^A-Za-z&' ]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (name.replace(/[^a-z]/gi, '').length < 3) continue;
-    items.push({ line: name, price });
-  }
-  return items;
-}
-
-export function searchTermsFor(line, store) {
-  let s = ` ${line.toLowerCase()} `;
-  for (const [rx, to] of ABBREV) s = s.replace(rx, to);
-  if (store) s = s.replace(new RegExp(store.replace(/[^a-z]/gi, '.?'), 'i'), ' ');
-  return s.replace(/\b(tesco|sainsburys?|asda|aldi|lidl|morrisons|waitrose|finest|ttd|organic|loose|each|pack)\b/g, ' ')
-          .replace(/\s+/g, ' ').trim();
-}
+import { detectStore, parseReceipt, searchTermsFor } from '../lib/receipt.js';
+import { searchProducts, cleanSearch } from '../lib/products.js';
+import { BackIco, ProductImage, Overlay } from '../ui.jsx';
 
 // Shrink and boost contrast before OCR: faint thermal print reads much better.
 async function prepareImage(file) {
@@ -83,7 +32,9 @@ async function getWorker(onProgress) {
   return workerPromise;
 }
 
-export function ReceiptScan({ onClose, onProduct, searchProducts, ProductImage }) {
+const lookup = (q, store) => searchProducts({ q: cleanSearch(q), store });
+
+export default function ReceiptScan({ onClose, onProduct, z }) {
   const [stage, setStage] = useState('pick');      // pick | reading | results | error
   const [progress, setProgress] = useState(0);
   const [store, setStore] = useState('');
@@ -116,10 +67,10 @@ export function ReceiptScan({ onClose, onProduct, searchProducts, ProductImage }
         try {
           if (q.length >= 3) {
             if (shopRx && shopRx.test(it.line)) {
-              matches = merge(await searchProducts(q, shop), await searchProducts(q, ''));
+              matches = merge(await lookup(q, shop), await lookup(q, ''));
             } else {
-              matches = await searchProducts(q, '');
-              if (shop && matches[0]?.is_fresh) matches = merge(await searchProducts(q, shop), matches);
+              matches = await lookup(q, '');
+              if (shop && matches[0]?.is_fresh) matches = merge(await lookup(q, shop), matches);
             }
           }
         } catch { /* leave unmatched */ }
@@ -131,10 +82,11 @@ export function ReceiptScan({ onClose, onProduct, searchProducts, ProductImage }
   }
 
   return (
-    <div className="scan-overlay" style={{ background: 'var(--bg)', justifyContent: 'flex-start', overflowY: 'auto', padding: 0, zIndex: 150 }}>
+    <Overlay z={z} label="Scan a receipt" onClose={onClose}
+      style={{ background: 'var(--bg)', justifyContent: 'flex-start', overflowY: 'auto', padding: 0, gap: 0 }}>
       <div className="screen-head" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12 }}>
         <button onClick={onClose} aria-label="Back" style={{ color: 'var(--text)', display: 'flex', padding: 4 }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+          <BackIco/>
         </button>
         <div>
           <h2 style={{ fontSize: 20, fontWeight: 800 }}>Scan a receipt</h2>
@@ -142,7 +94,7 @@ export function ReceiptScan({ onClose, onProduct, searchProducts, ProductImage }
         </div>
       </div>
 
-      <input ref={fileRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }}
+      <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
         onChange={e => { handleFile(e.target.files?.[0]); e.target.value = ''; }}/>
 
       <div style={{ width: '100%', maxWidth: 640, padding: 16 }}>
@@ -216,6 +168,6 @@ export function ReceiptScan({ onClose, onProduct, searchProducts, ProductImage }
           </>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }
