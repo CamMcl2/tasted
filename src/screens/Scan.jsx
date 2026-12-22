@@ -79,7 +79,7 @@ export default function ScanScreen({ onClose, z }) {
   if (step === 'add') return <AddProduct code={code} z={z} onClose={onClose}/>;
 
   if (step === 'missing') return (
-    <Overlay z={z} label="Product not found" onClose={onClose} style={{ background: 'var(--bg)', padding: 24, textAlign: 'center' }}>
+    <Overlay z={z} modal={false} label="Product not found" onClose={onClose} style={{ background: 'var(--bg)', padding: '24px 24px var(--nav-space)', textAlign: 'center' }}>
       <div style={{ maxWidth: 360 }}>
         <h1 style={{ fontSize: 22, fontWeight: 800, marginBottom: 8 }}>{reason === 'unavailable' ? 'Couldn’t check that one' : 'That one’s new to us'}</h1>
         <p className="muted" style={{ marginBottom: 24 }}>
@@ -99,7 +99,7 @@ export default function ScanScreen({ onClose, z }) {
   );
 
   return (
-    <Overlay z={z} label="Scan a barcode" onClose={onClose} style={{ color: '#fff', padding: 24 }}>
+    <Overlay z={z} modal={false} label="Scan a barcode" onClose={onClose} style={{ color: '#fff', padding: '24px 24px var(--nav-space)' }}>
       <button onClick={onClose} aria-label="Close" style={{ position: 'absolute', top: 'calc(12px + env(safe-area-inset-top,0px))', left: 12, color: '#fff', padding: 12 }}><XIco/></button>
       {torch !== null && (
         <button className="btn btn-sm" aria-pressed={torch} onClick={toggleTorch}
@@ -156,7 +156,7 @@ function AddProduct({ code, onClose, z }) {
   }
 
   return (
-    <Overlay z={z} label="Add a product" onClose={onClose} style={{ background: 'var(--bg)', justifyContent: 'flex-start', overflowY: 'auto', padding: 24 }}>
+    <Overlay z={z} modal={false} label="Add a product" onClose={onClose} style={{ background: 'var(--bg)', justifyContent: 'flex-start', overflowY: 'auto', padding: '24px 24px var(--nav-space)' }}>
       <div style={{ width: '100%', maxWidth: 480 }}>
         <button className="icon-btn" onClick={onClose} aria-label="Back" style={{ marginLeft: -10, marginBottom: 8 }}><BackIco/></button>
         <h1 style={{ fontSize: 22, fontWeight: 800, marginBottom: 4 }}>Add a product</h1>

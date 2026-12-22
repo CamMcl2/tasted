@@ -6,7 +6,8 @@ import { useNavigation } from './lib/nav.js';
 import { clearSearchCache } from './lib/products.js';
 import { useShoppingList } from './lib/shoppingList.js';
 import { IS_CONFIGURED, run, supabase } from './lib/supabase.js';
-import { BarcodeIco, CompareIco, Empty, HomeIco, ListIco, SearchIco } from './ui.jsx';
+import { Dock } from './Dock.jsx';
+import { Empty } from './ui.jsx';
 import HomeScreen from './screens/Home.jsx';
 import SearchScreen from './screens/Search.jsx';
 import ProductPage from './screens/ProductPage.jsx';
@@ -106,21 +107,6 @@ function useSession(showToast) {
   };
 }
 
-function BottomNav({ tab, nav }) {
-  const item = (id, label, icon) => (
-    <button key={id} className={`nav-item${tab === id ? ' active' : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => nav.goTab(id)}>{icon}{label}</button>
-  );
-  return (
-    <nav className="bottom-nav" aria-label="Main">
-      {item('home', 'Home', <HomeIco a={tab === 'home'}/>)}
-      {item('search', 'Search', <SearchIco/>)}
-      <button className="nav-scan" aria-label="Scan a barcode" onClick={() => nav.open({ type: 'scan' })}><BarcodeIco/></button>
-      {item('compare', 'Compare', <CompareIco/>)}
-      {item('list', 'List', <ListIco a={tab === 'list'}/>)}
-    </nav>
-  );
-}
-
 function Tasted() {
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -157,6 +143,13 @@ function Tasted() {
     return () => clearTimeout(fetchRest);
   }, []);
 
+  const scanning = view.layers.length === 1 && top.type === 'scan';
+  function pick(id) {
+    if (id === 'scan') { if (!scanning) nav.open({ type: 'scan' }); }
+    else if (id !== view.tab || scanning) nav.goTab(id);
+    else document.querySelector('.tab-pane:not([hidden]) .screen')?.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   let content;
   if (gate === 'starting') content = <Splash/>;
   else if (gate === 'code') content = <CodeScreen onDone={session.codeAccepted}/>;
@@ -173,7 +166,7 @@ function Tasted() {
         </main>
       );
     })}
-    <BottomNav tab={view.tab} nav={nav}/>
+    <Dock current={scanning ? 'scan' : view.tab} onPick={pick} overCamera={scanning}/>
     {view.layers.map(({ type, ...props }, i) => {
       // Screens deep in the pile are rebuilt when you come back to them.
       if (i < view.layers.length - 4) return null;

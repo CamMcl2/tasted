@@ -4,7 +4,6 @@ Reviews of UK supermarket food. Scan a barcode or a receipt, see what other peop
 
 - **App**: React + Vite in `src/`, hosted on Vercel.
 - **Everything else**: Supabase (Postgres, sign-in, photo storage, one edge function). The app talks to it directly; the rules in `migrations/` decide who can read and write what.
-- `api/` only answers Railway's health check and can go once that service is switched off.
 
 ## Run it
 
